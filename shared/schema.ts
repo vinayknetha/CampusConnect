@@ -188,6 +188,32 @@ export const insertAttendanceRecordSchema = createInsertSchema(attendanceRecords
 export type InsertAttendanceRecord = z.infer<typeof insertAttendanceRecordSchema>;
 export type AttendanceRecord = typeof attendanceRecords.$inferSelect;
 
+// Attendance Sessions Table - For QR code based attendance
+export const attendanceSessions = pgTable("attendance_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  courseId: varchar("course_id").references(() => courses.id, { onDelete: 'cascade' }).notNull(),
+  facultyId: varchar("faculty_id").references(() => users.id).notNull(),
+  token: text("token").notNull().unique(),
+  status: text("status").notNull().default('active'), // 'active', 'expired', 'closed'
+  startsAt: timestamp("starts_at").defaultNow().notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  refreshInterval: integer("refresh_interval").default(30), // seconds
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertAttendanceSessionSchema = createInsertSchema(attendanceSessions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertAttendanceSession = z.infer<typeof insertAttendanceSessionSchema>;
+export type AttendanceSession = typeof attendanceSessions.$inferSelect;
+
 // Emergency Alerts Table
 export const emergencyAlerts = pgTable("emergency_alerts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

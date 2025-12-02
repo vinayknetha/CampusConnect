@@ -11,6 +11,7 @@ import type {
   InsertCourseEnrollment, CourseEnrollment,
   InsertCourseMeeting, CourseMeeting,
   InsertAttendanceRecord, AttendanceRecord,
+  InsertAttendanceSession, AttendanceSession,
   InsertEmergencyAlert, EmergencyAlert,
   InsertNotification, Notification,
   InsertAnnouncement, Announcement,
@@ -139,6 +140,15 @@ export interface IStorage {
   getAttendanceByStudent(studentId: string): Promise<AttendanceRecord[]>;
   markAttendance(record: InsertAttendanceRecord): Promise<AttendanceRecord>;
   updateAttendance(id: string, updates: Partial<InsertAttendanceRecord>): Promise<AttendanceRecord | undefined>;
+  
+  // Attendance Sessions (QR-based)
+  createAttendanceSession(session: InsertAttendanceSession): Promise<AttendanceSession>;
+  getActiveSessionForCourse(courseId: string): Promise<AttendanceSession | undefined>;
+  getSessionByToken(token: string): Promise<AttendanceSession | undefined>;
+  updateSessionToken(sessionId: string, newToken: string, newExpiry: Date): Promise<AttendanceSession | undefined>;
+  closeSession(sessionId: string): Promise<AttendanceSession | undefined>;
+  isStudentEnrolled(courseId: string, studentId: string): Promise<boolean>;
+  hasStudentMarkedAttendance(courseId: string, studentId: string, date: Date): Promise<boolean>;
   
   // Emergency Alerts
   getAllAlerts(): Promise<EmergencyAlert[]>;
@@ -529,6 +539,90 @@ export class DbStorage implements IStorage {
       .where(eq(schema.attendanceRecords.id, id))
       .returning();
     return result[0];
+  }
+
+  // Attendance Sessions (QR-based)
+  async createAttendanceSession(session: InsertAttendanceSession): Promise<AttendanceSession> {
+    const result = await db.insert(schema.attendanceSessions).values(session).returning();
+    return result[0];
+  }
+
+  async getActiveSessionForCourse(courseId: string): Promise<AttendanceSession | undefined> {
+    const now = new Date();
+    const result = await db
+      .select()
+      .from(schema.attendanceSessions)
+      .where(
+        and(
+          eq(schema.attendanceSessions.courseId, courseId),
+          eq(schema.attendanceSessions.status, 'active'),
+          sql`${schema.attendanceSessions.expiresAt} > ${now}`
+        )
+      )
+      .limit(1);
+    return result[0];
+  }
+
+  async getSessionByToken(token: string): Promise<AttendanceSession | undefined> {
+    const result = await db
+      .select()
+      .from(schema.attendanceSessions)
+      .where(eq(schema.attendanceSessions.token, token))
+      .limit(1);
+    return result[0];
+  }
+
+  async updateSessionToken(sessionId: string, newToken: string, newExpiry: Date): Promise<AttendanceSession | undefined> {
+    const result = await db
+      .update(schema.attendanceSessions)
+      .set({ token: newToken, expiresAt: newExpiry, updatedAt: new Date() })
+      .where(eq(schema.attendanceSessions.id, sessionId))
+      .returning();
+    return result[0];
+  }
+
+  async closeSession(sessionId: string): Promise<AttendanceSession | undefined> {
+    const result = await db
+      .update(schema.attendanceSessions)
+      .set({ status: 'closed', updatedAt: new Date() })
+      .where(eq(schema.attendanceSessions.id, sessionId))
+      .returning();
+    return result[0];
+  }
+
+  async isStudentEnrolled(courseId: string, studentId: string): Promise<boolean> {
+    const result = await db
+      .select()
+      .from(schema.courseEnrollments)
+      .where(
+        and(
+          eq(schema.courseEnrollments.courseId, courseId),
+          eq(schema.courseEnrollments.studentId, studentId)
+        )
+      )
+      .limit(1);
+    return result.length > 0;
+  }
+
+  async hasStudentMarkedAttendance(courseId: string, studentId: string, date: Date): Promise<boolean> {
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+    
+    const result = await db
+      .select()
+      .from(schema.attendanceRecords)
+      .where(
+        and(
+          eq(schema.attendanceRecords.courseId, courseId),
+          eq(schema.attendanceRecords.studentId, studentId),
+          sql`${schema.attendanceRecords.markedAt} >= ${startOfDay}`,
+          sql`${schema.attendanceRecords.markedAt} <= ${endOfDay}`
+        )
+      )
+      .limit(1);
+    return result.length > 0;
   }
 
   // Emergency Alerts
