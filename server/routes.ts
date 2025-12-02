@@ -611,12 +611,35 @@ export async function registerRoutes(
   });
   
   // Student scans QR code to mark attendance
+  // SECURITY NOTE: This endpoint uses x-user-id header for user identification.
+  // In a production system, this MUST be replaced with proper server-side 
+  // authentication (session cookies, JWT tokens verified on backend).
+  // The current implementation is for prototyping only - never deploy to
+  // production without implementing proper authentication middleware.
   app.post("/api/attendance/scan", async (req, res) => {
     try {
-      const { token, studentId, location, geoVerified } = req.body;
+      const { token, location, geoVerified } = req.body;
       
-      if (!token || !studentId) {
-        return res.status(400).json({ error: "token and studentId are required" });
+      // TODO: Production - Replace with session-based auth: req.session.userId or req.user.id
+      // The x-user-id header pattern is a prototype pattern used app-wide
+      const studentId = req.headers['x-user-id'] as string;
+      
+      if (!token) {
+        return res.status(400).json({ error: "QR token is required" });
+      }
+      
+      if (!studentId) {
+        return res.status(401).json({ error: "Authentication required. Please log in." });
+      }
+      
+      // Verify the user exists and is a student
+      const student = await storage.getUser(studentId);
+      if (!student) {
+        return res.status(403).json({ error: "Invalid user" });
+      }
+      
+      if (!student.roles.includes('student')) {
+        return res.status(403).json({ error: "Only students can scan attendance QR codes" });
       }
       
       // Find session by token

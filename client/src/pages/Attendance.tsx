@@ -86,6 +86,7 @@ export default function Attendance() {
   const isDeptAdmin = currentRole === 'dept_admin';
   const isFaculty = currentRole === 'faculty';
   const isStaff = currentRole === 'staff' || (currentUser?.roles?.includes('staff') && !currentUser?.roles?.includes('dept_admin') && !currentUser?.roles?.includes('faculty'));
+  const isStudent = currentRole === 'student';
 
   const handleFullscreen = useCallback(async () => {
     if (!qrContainerRef.current) return;
@@ -112,12 +113,18 @@ export default function Attendance() {
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
-  // QR Session State
+  // QR Session State (Faculty)
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [activeSession, setActiveSession] = useState<AttendanceSession | null>(null);
   const [countdown, setCountdown] = useState(30);
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  
+  // QR Scanner State (Student)
+  const [scannerActive, setScannerActive] = useState(false);
+  const [scanResult, setScanResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [scanLoading, setScanLoading] = useState(false);
+  const scannerRef = useRef<HTMLDivElement>(null);
 
   // Generate QR code from token
   const generateQRCode = useCallback(async (token: string) => {
@@ -199,6 +206,93 @@ export default function Attendance() {
       queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
     }
   });
+
+  // Scan QR mutation (Student)
+  const scanAttendanceMutation = useMutation({
+    mutationFn: async (token: string) => {
+      const res = await fetch('/api/attendance/scan', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': currentUser?.id || '',
+        },
+        body: JSON.stringify({
+          token,
+          geoVerified: false,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to mark attendance');
+      }
+      return data;
+    },
+    onSuccess: () => {
+      setScanResult({ success: true, message: 'Attendance marked successfully!' });
+      setScannerActive(false);
+      queryClient.invalidateQueries({ queryKey: ['student-attendance'] });
+    },
+    onError: (error: Error) => {
+      setScanResult({ success: false, message: error.message });
+    }
+  });
+
+  // Handle QR scan result
+  const handleQRScan = useCallback(async (result: string) => {
+    if (scanLoading) return;
+    
+    try {
+      const qrData = JSON.parse(result);
+      if (qrData.type !== 'campus_attendance' || !qrData.token) {
+        setScanResult({ success: false, message: 'Invalid QR code. Please scan a Campus One attendance code.' });
+        return;
+      }
+      
+      setScanLoading(true);
+      scanAttendanceMutation.mutate(qrData.token, {
+        onSettled: () => setScanLoading(false)
+      });
+    } catch (e) {
+      setScanResult({ success: false, message: 'Invalid QR code format' });
+    }
+  }, [scanLoading, scanAttendanceMutation]);
+
+  // Initialize QR scanner
+  useEffect(() => {
+    if (!scannerActive || !scannerRef.current || !isStudent) return;
+    
+    let html5QrCode: any = null;
+    
+    const initScanner = async () => {
+      try {
+        const { Html5Qrcode } = await import('html5-qrcode');
+        html5QrCode = new Html5Qrcode('qr-scanner-region');
+        
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          {
+            fps: 10,
+            qrbox: { width: 250, height: 250 },
+          },
+          (decodedText: string) => {
+            handleQRScan(decodedText);
+            html5QrCode?.stop();
+          },
+          () => {} // Ignore errors during scanning
+        );
+      } catch (err) {
+        console.error('Scanner error:', err);
+        setScanResult({ success: false, message: 'Failed to access camera. Please allow camera permissions.' });
+        setScannerActive(false);
+      }
+    };
+    
+    initScanner();
+    
+    return () => {
+      html5QrCode?.stop().catch(() => {});
+    };
+  }, [scannerActive, isStudent, handleQRScan]);
 
   // Countdown timer for token refresh
   useEffect(() => {
@@ -759,6 +853,184 @@ export default function Attendance() {
             </div>
           </TabsContent>
         </Tabs>
+      </div>
+    );
+  }
+
+  // Student view - scan QR to mark attendance and view history
+  if (isStudent) {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-500">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-heading font-bold text-foreground">Attendance</h1>
+            <p className="text-muted-foreground">
+              Scan QR code to mark your attendance for today's classes
+            </p>
+          </div>
+          <Badge variant="outline" className="text-lg px-4 py-2">
+            <Building2 className="w-4 h-4 mr-2" />
+            {currentUser?.dept || 'Student'}
+          </Badge>
+        </div>
+
+        {/* Scan Result Alert */}
+        {scanResult && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className={cn(
+              "p-4 rounded-lg border flex items-center gap-3",
+              scanResult.success 
+                ? "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-900/50 text-green-800 dark:text-green-300"
+                : "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/50 text-red-800 dark:text-red-300"
+            )}
+          >
+            {scanResult.success ? (
+              <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+            ) : (
+              <AlertCircle className="w-5 h-5 flex-shrink-0" />
+            )}
+            <span className="font-medium">{scanResult.message}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto"
+              onClick={() => setScanResult(null)}
+            >
+              Dismiss
+            </Button>
+          </motion.div>
+        )}
+
+        <div className="grid md:grid-cols-2 gap-6">
+          {/* QR Scanner Card */}
+          <Card className="border-2 border-primary/20">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Camera className="w-5 h-5 text-primary" />
+                Scan Attendance QR Code
+              </CardTitle>
+              <CardDescription>
+                Point your camera at the QR code displayed by your instructor
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col items-center">
+              {scannerActive ? (
+                <div className="w-full">
+                  <div 
+                    id="qr-scanner-region" 
+                    ref={scannerRef}
+                    className="w-full aspect-square bg-black rounded-lg overflow-hidden"
+                  />
+                  <Button
+                    variant="outline"
+                    className="w-full mt-4 gap-2"
+                    onClick={() => setScannerActive(false)}
+                    data-testid="button-stop-scanner"
+                  >
+                    <Square className="w-4 h-4" />
+                    Stop Scanner
+                  </Button>
+                </div>
+              ) : (
+                <div className="w-full flex flex-col items-center py-8">
+                  <div className="w-32 h-32 rounded-full bg-primary/10 flex items-center justify-center mb-6">
+                    <QrCode className="w-16 h-16 text-primary" />
+                  </div>
+                  <Button
+                    size="lg"
+                    className="w-full h-14 text-lg gap-3"
+                    onClick={() => {
+                      setScanResult(null);
+                      setScannerActive(true);
+                    }}
+                    disabled={scanLoading}
+                    data-testid="button-start-scanner"
+                  >
+                    {scanLoading ? (
+                      <>
+                        <RefreshCw className="w-5 h-5 animate-spin" />
+                        Processing...
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="w-5 h-5" />
+                        Start Scanning
+                      </>
+                    )}
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Today's Classes Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="w-5 h-5" />
+                Today's Classes
+              </CardTitle>
+              <CardDescription>
+                {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                <div className="p-4 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-900/50">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-medium">CS101 - Intro to Programming</span>
+                    <Badge className="bg-green-600">Present</Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground">9:00 AM - 10:30 AM • Room 201</p>
+                </div>
+                <div className="p-4 rounded-lg bg-muted border">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-medium">MATH201 - Calculus II</span>
+                    <Badge variant="outline">Pending</Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground">11:00 AM - 12:30 PM • Room 105</p>
+                </div>
+                <div className="p-4 rounded-lg bg-muted border">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-medium">PHYS101 - Physics I</span>
+                    <Badge variant="outline">Pending</Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground">2:00 PM - 3:30 PM • Room 302</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Attendance Statistics */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <Card className="bg-card">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-foreground">18</div>
+              <div className="text-sm text-muted-foreground">Total Classes</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-900/50">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-green-700 dark:text-green-400">16</div>
+              <div className="text-sm text-green-600 dark:text-green-500">Present</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/50">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-red-700 dark:text-red-400">2</div>
+              <div className="text-sm text-red-600 dark:text-red-500">Absent</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-primary/5 border-primary/20">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-primary">89%</div>
+              <div className="text-sm text-primary/80">Attendance Rate</div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     );
   }
