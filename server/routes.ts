@@ -1136,10 +1136,19 @@ export async function registerRoutes(
       const allUsers = await storage.getAllUsers();
       
       // Count students (users with 'student' role)
-      const totalStudents = allUsers.filter(u => u.roles.includes('student')).length;
+      const allStudents = allUsers.filter(u => u.roles.includes('student'));
+      const activeStudents = allStudents.filter(u => u.isActive);
+      const inactiveStudents = allStudents.filter(u => !u.isActive);
       
       // Count faculty
-      const totalFaculty = allUsers.filter(u => u.roles.includes('faculty')).length;
+      const allFaculty = allUsers.filter(u => u.roles.includes('faculty'));
+      const activeFaculty = allFaculty.filter(u => u.isActive);
+      const inactiveFaculty = allFaculty.filter(u => !u.isActive);
+      
+      // Count staff
+      const allStaff = allUsers.filter(u => u.roles.includes('staff'));
+      const activeStaff = allStaff.filter(u => u.isActive);
+      const inactiveStaff = allStaff.filter(u => !u.isActive);
       
       // Get current semester from settings
       const academicYearSetting = await storage.getSetting('academic_year');
@@ -1176,9 +1185,25 @@ export async function registerRoutes(
       const departmentCount = departments.length;
       
       res.json({
-        totalStudents,
-        totalFaculty,
+        // Students
+        totalStudents: allStudents.length,
+        activeStudents: activeStudents.length,
+        inactiveStudents: inactiveStudents.length,
+        graduatedStudents: inactiveStudents.length, // Assuming inactive students are graduated/left
+        
+        // Faculty
+        totalFaculty: allFaculty.length,
+        activeFaculty: activeFaculty.length,
+        inactiveFaculty: inactiveFaculty.length,
+        
+        // Staff
+        totalStaff: allStaff.length,
+        activeStaff: activeStaff.length,
+        inactiveStaff: inactiveStaff.length,
+        
+        // Courses and attendance
         activeCourses: activeCourses.length,
+        totalCourses: allCourses.length,
         avgAttendance,
         graduationRate,
         departmentCount,

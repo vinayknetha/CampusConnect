@@ -1462,7 +1462,11 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{(dashboardStats?.totalStudents || 0).toLocaleString()}</div>
-              <p className="text-xs text-muted-foreground">All enrolled students</p>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+                <span className="text-green-600">{dashboardStats?.activeStudents || 0} active</span>
+                <span>•</span>
+                <span className="text-amber-600">{dashboardStats?.graduatedStudents || 0} graduated/left</span>
+              </div>
             </CardContent>
           </Card>
           <Card className="hover:shadow-md transition-shadow border-l-4 border-l-green-500" data-testid="card-avg-attendance">
@@ -1482,7 +1486,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{dashboardStats?.activeCourses || 0}</div>
-              <p className="text-xs text-muted-foreground">{dashboardStats?.totalFaculty || 0} faculty members</p>
+              <p className="text-xs text-muted-foreground">{dashboardStats?.totalCourses || 0} total courses</p>
             </CardContent>
           </Card>
           <Card className="hover:shadow-md transition-shadow border-l-4 border-l-purple-500" data-testid="card-graduation-rate">
@@ -1493,6 +1497,38 @@ export default function Dashboard() {
             <CardContent>
               <div className="text-2xl font-bold">{dashboardStats?.graduationRate || 0}%</div>
               <p className="text-xs text-muted-foreground">{dashboardStats?.departmentCount || 0} departments</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Faculty and Staff Stats */}
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card className="hover:shadow-md transition-shadow" data-testid="card-faculty-stats">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Faculty Members</CardTitle>
+              <GraduationCap className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{dashboardStats?.totalFaculty || 0}</div>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+                <span className="text-green-600">{dashboardStats?.activeFaculty || 0} active</span>
+                <span>•</span>
+                <span className="text-red-600">{dashboardStats?.inactiveFaculty || 0} resigned/inactive</span>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="hover:shadow-md transition-shadow" data-testid="card-staff-stats">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Staff Members</CardTitle>
+              <Users className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{dashboardStats?.totalStaff || 0}</div>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+                <span className="text-green-600">{dashboardStats?.activeStaff || 0} active</span>
+                <span>•</span>
+                <span className="text-red-600">{dashboardStats?.inactiveStaff || 0} resigned/inactive</span>
+              </div>
             </CardContent>
           </Card>
         </div>
