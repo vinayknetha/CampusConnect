@@ -49,6 +49,7 @@ export default function Attendance() {
   
   const isDeptAdmin = currentRole === 'dept_admin';
   const isFaculty = currentRole === 'faculty';
+  const isStaff = currentRole === 'staff';
 
   const { data: departments = [] } = useQuery<Department[]>({
     queryKey: ['departments'],
@@ -466,6 +467,165 @@ export default function Attendance() {
             </div>
           </TabsContent>
         </Tabs>
+      </div>
+    );
+  }
+
+  // Staff view - shows their own attendance history
+  if (isStaff) {
+    // Generate mock attendance data for the current month
+    const generateAttendanceHistory = () => {
+      const today = new Date();
+      const year = today.getFullYear();
+      const month = today.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const records = [];
+      
+      for (let day = 1; day <= Math.min(daysInMonth, today.getDate()); day++) {
+        const date = new Date(year, month, day);
+        const dayOfWeek = date.getDay();
+        
+        // Skip weekends
+        if (dayOfWeek === 0 || dayOfWeek === 6) continue;
+        
+        // Generate random status (mostly present)
+        const rand = Math.random();
+        let status: 'present' | 'absent' | 'late' = 'present';
+        let checkInTime = '09:00 AM';
+        
+        if (rand > 0.9) {
+          status = 'absent';
+          checkInTime = '-';
+        } else if (rand > 0.75) {
+          status = 'late';
+          const lateMinutes = Math.floor(Math.random() * 45) + 15;
+          const hours = 9 + Math.floor(lateMinutes / 60);
+          const mins = lateMinutes % 60;
+          checkInTime = `${hours > 12 ? hours - 12 : hours}:${mins.toString().padStart(2, '0')} ${hours >= 12 ? 'PM' : 'AM'}`;
+        } else {
+          const earlyMinutes = Math.floor(Math.random() * 30);
+          const hours = 8 + Math.floor((30 + earlyMinutes) / 60);
+          const mins = (30 + earlyMinutes) % 60;
+          checkInTime = `${hours}:${mins.toString().padStart(2, '0')} AM`;
+        }
+        
+        records.push({
+          date: date.toISOString().split('T')[0],
+          dayName: date.toLocaleDateString('en-US', { weekday: 'short' }),
+          status,
+          checkInTime,
+        });
+      }
+      
+      return records.reverse(); // Most recent first
+    };
+    
+    const attendanceHistory = generateAttendanceHistory();
+    const presentDays = attendanceHistory.filter(r => r.status === 'present').length;
+    const lateDays = attendanceHistory.filter(r => r.status === 'late').length;
+    const absentDays = attendanceHistory.filter(r => r.status === 'absent').length;
+    const totalDays = attendanceHistory.length;
+    const attendanceRate = totalDays > 0 ? Math.round(((presentDays + lateDays) / totalDays) * 100) : 0;
+    
+    return (
+      <div className="space-y-6 animate-in fade-in duration-500">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-heading font-bold text-foreground">My Attendance</h1>
+            <p className="text-muted-foreground">
+              View your attendance history for {new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+            </p>
+          </div>
+          <Badge variant="outline" className="text-lg px-4 py-2">
+            <Building2 className="w-4 h-4 mr-2" />
+            {currentUser?.dept || 'Department'}
+          </Badge>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <Card className="bg-card">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-foreground">{totalDays}</div>
+              <div className="text-sm text-muted-foreground">Working Days</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-900/50">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-green-700 dark:text-green-400">{presentDays}</div>
+              <div className="text-sm text-green-600 dark:text-green-500">Present</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900/50">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-amber-700 dark:text-amber-400">{lateDays}</div>
+              <div className="text-sm text-amber-600 dark:text-amber-500">Late</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/50">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-red-700 dark:text-red-400">{absentDays}</div>
+              <div className="text-sm text-red-600 dark:text-red-500">Absent</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-primary/5 border-primary/20">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-primary">{attendanceRate}%</div>
+              <div className="text-sm text-primary/80">Attendance Rate</div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Calendar className="w-5 h-5" />
+              Attendance History
+            </CardTitle>
+            <CardDescription>
+              Your daily attendance records
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Day</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Check-in Time</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {attendanceHistory.map((record) => (
+                  <TableRow key={record.date} data-testid={`attendance-row-${record.date}`}>
+                    <TableCell className="font-medium">
+                      {new Date(record.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    </TableCell>
+                    <TableCell>{record.dayName}</TableCell>
+                    <TableCell>
+                      <Badge 
+                        variant={record.status === 'present' ? 'default' : record.status === 'late' ? 'secondary' : 'destructive'}
+                        className={cn(
+                          record.status === 'present' && 'bg-green-100 text-green-700 hover:bg-green-100',
+                          record.status === 'late' && 'bg-amber-100 text-amber-700 hover:bg-amber-100',
+                          record.status === 'absent' && 'bg-red-100 text-red-700 hover:bg-red-100'
+                        )}
+                      >
+                        {record.status === 'present' && <CheckCircle2 className="w-3 h-3 mr-1" />}
+                        {record.status === 'late' && <Clock className="w-3 h-3 mr-1" />}
+                        {record.status === 'absent' && <XCircle className="w-3 h-3 mr-1" />}
+                        {record.status.charAt(0).toUpperCase() + record.status.slice(1)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {record.checkInTime}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       </div>
     );
   }
