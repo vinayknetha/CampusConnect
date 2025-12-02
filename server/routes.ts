@@ -357,6 +357,63 @@ export async function registerRoutes(
     }
   });
 
+  // Students by Department
+  app.get("/api/departments/:id/students", async (req, res) => {
+    try {
+      const students = await storage.getStudentsByDepartment(req.params.id);
+      res.json(students);
+    } catch (error) {
+      console.error("Error fetching students:", error);
+      res.status(500).json({ error: "Failed to fetch students" });
+    }
+  });
+
+  // Course Enrollments
+  app.get("/api/courses/:id/enrollments", async (req, res) => {
+    try {
+      const students = await storage.getEnrolledStudentsWithDetails(req.params.id);
+      res.json(students);
+    } catch (error) {
+      console.error("Error fetching enrollments:", error);
+      res.status(500).json({ error: "Failed to fetch enrollments" });
+    }
+  });
+
+  app.post("/api/courses/:id/enrollments", async (req, res) => {
+    try {
+      const { studentId } = req.body;
+      if (!studentId) {
+        return res.status(400).json({ error: "Student ID is required" });
+      }
+      const existingEnrollments = await storage.getEnrollmentsByCourse(req.params.id);
+      const alreadyEnrolled = existingEnrollments.some(e => e.studentId === studentId);
+      if (alreadyEnrolled) {
+        return res.status(409).json({ error: "Student is already enrolled in this course" });
+      }
+      const enrollment = await storage.enrollStudent({
+        courseId: req.params.id,
+        studentId,
+      });
+      res.status(201).json(enrollment);
+    } catch (error) {
+      console.error("Error enrolling student:", error);
+      res.status(500).json({ error: "Failed to enroll student" });
+    }
+  });
+
+  app.delete("/api/courses/:courseId/enrollments/:studentId", async (req, res) => {
+    try {
+      const success = await storage.unenrollStudent(req.params.courseId, req.params.studentId);
+      if (!success) {
+        return res.status(404).json({ error: "Enrollment not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error unenrolling student:", error);
+      res.status(500).json({ error: "Failed to unenroll student" });
+    }
+  });
+
   // Surveys API Routes
   app.get("/api/surveys", async (req, res) => {
     try {

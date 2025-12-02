@@ -89,10 +89,15 @@ export interface IStorage {
   // Faculty by Department
   getFacultyByDepartment(departmentId: string): Promise<User[]>;
   
+  // Students by Department
+  getStudentsByDepartment(departmentId: string): Promise<User[]>;
+  
   // Course Enrollments
   getEnrollmentsByCourse(courseId: string): Promise<CourseEnrollment[]>;
   getEnrollmentsByStudent(studentId: string): Promise<CourseEnrollment[]>;
   enrollStudent(enrollment: InsertCourseEnrollment): Promise<CourseEnrollment>;
+  unenrollStudent(courseId: string, studentId: string): Promise<boolean>;
+  getEnrolledStudentsWithDetails(courseId: string): Promise<User[]>;
   
   // Attendance
   getAttendanceRecord(id: string): Promise<AttendanceRecord | undefined>;
@@ -360,6 +365,40 @@ export class DbStorage implements IStorage {
   async enrollStudent(enrollment: InsertCourseEnrollment): Promise<CourseEnrollment> {
     const result = await db.insert(schema.courseEnrollments).values(enrollment).returning();
     return result[0];
+  }
+
+  async unenrollStudent(courseId: string, studentId: string): Promise<boolean> {
+    const result = await db
+      .delete(schema.courseEnrollments)
+      .where(and(
+        eq(schema.courseEnrollments.courseId, courseId),
+        eq(schema.courseEnrollments.studentId, studentId)
+      ))
+      .returning();
+    return result.length > 0;
+  }
+
+  async getEnrolledStudentsWithDetails(courseId: string): Promise<User[]> {
+    const enrollments = await this.getEnrollmentsByCourse(courseId);
+    if (enrollments.length === 0) return [];
+    
+    const studentIds = enrollments.map(e => e.studentId);
+    const students = await db
+      .select()
+      .from(schema.users)
+      .where(inArray(schema.users.id, studentIds));
+    return students;
+  }
+
+  async getStudentsByDepartment(departmentId: string): Promise<User[]> {
+    const department = await this.getDepartment(departmentId);
+    if (!department) return [];
+    
+    const allUsers = await db.select().from(schema.users).where(eq(schema.users.isActive, true));
+    return allUsers.filter(u => 
+      (u.dept === department.code || u.dept === department.name) && 
+      u.roles.includes('student')
+    );
   }
 
   // Attendance

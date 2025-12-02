@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useLocation } from 'wouter';
 import { useStore } from '@/lib/store';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -43,7 +44,8 @@ import {
   GraduationCap,
   AlertCircle,
   X,
-  Check
+  Check,
+  ExternalLink
 } from 'lucide-react';
 
 interface CourseFaculty {
@@ -147,6 +149,7 @@ const getCurrentSemester = () => {
 };
 
 export default function CoursesPage() {
+  const [, navigate] = useLocation();
   const { currentUser, currentRole } = useStore();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -802,6 +805,17 @@ export default function CoursesPage() {
                               </div>
                             )}
                           </div>
+                          
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="w-full mt-4"
+                            onClick={() => navigate(`/courses/${course.id}`)}
+                            data-testid={`button-view-course-${course.id}`}
+                          >
+                            <ExternalLink className="w-4 h-4 mr-2" />
+                            {isDeptAdmin ? 'Manage Course' : 'View Details'}
+                          </Button>
                         </CardContent>
                       </Card>
                     ))}

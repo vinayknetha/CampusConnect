@@ -11,6 +11,7 @@ import Announcements from "@/pages/Announcements";
 import Departments from "@/pages/Departments";
 import Surveys from "@/pages/Surveys";
 import Courses from "@/pages/Courses";
+import CourseDetail from "@/pages/CourseDetail";
 import NotFound from "@/pages/not-found";
 import { Layout } from "@/components/layout/Layout";
 
@@ -34,6 +35,9 @@ function Router() {
       </Route>
       <Route path="/courses">
         <Layout><Courses /></Layout>
+      </Route>
+      <Route path="/courses/:id">
+        <Layout><CourseDetail /></Layout>
       </Route>
       <Route path="/announcements">
         <Layout><Announcements /></Layout>
