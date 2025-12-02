@@ -51,13 +51,18 @@ export default function CalendarPage() {
 
   const dateRange = useMemo(() => {
     switch (viewMode) {
-      case 'day':
+      case 'day': {
+        const dayStart = new Date(currentDate);
+        dayStart.setHours(0, 0, 0, 0);
+        const dayEnd = new Date(currentDate);
+        dayEnd.setHours(23, 59, 59, 999);
         return {
-          start: new Date(currentDate.setHours(0, 0, 0, 0)),
-          end: new Date(currentDate.setHours(23, 59, 59, 999)),
-          days: [currentDate],
+          start: dayStart,
+          end: dayEnd,
+          days: [new Date(currentDate)],
         };
-      case '3day':
+      }
+      case '3day': {
         const threeDayStart = new Date(currentDate);
         threeDayStart.setHours(0, 0, 0, 0);
         const threeDayEnd = addDays(threeDayStart, 2);
@@ -65,9 +70,10 @@ export default function CalendarPage() {
         return {
           start: threeDayStart,
           end: threeDayEnd,
-          days: [threeDayStart, addDays(threeDayStart, 1), addDays(threeDayStart, 2)],
+          days: [new Date(threeDayStart), addDays(threeDayStart, 1), addDays(threeDayStart, 2)],
         };
-      case 'week':
+      }
+      case 'week': {
         const weekStart = startOfWeek(currentDate, { weekStartsOn: 0 });
         const weekEnd = endOfWeek(currentDate, { weekStartsOn: 0 });
         return {
@@ -75,7 +81,8 @@ export default function CalendarPage() {
           end: weekEnd,
           days: eachDayOfInterval({ start: weekStart, end: weekEnd }),
         };
-      case 'month':
+      }
+      case 'month': {
         const monthStart = startOfMonth(currentDate);
         const monthEnd = endOfMonth(currentDate);
         const calendarStart = startOfWeek(monthStart, { weekStartsOn: 0 });
@@ -85,6 +92,7 @@ export default function CalendarPage() {
           end: calendarEnd,
           days: eachDayOfInterval({ start: calendarStart, end: calendarEnd }),
         };
+      }
     }
   }, [currentDate, viewMode]);
 
