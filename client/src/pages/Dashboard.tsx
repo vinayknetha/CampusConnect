@@ -102,7 +102,9 @@ export default function Dashboard() {
   const { currentUser, currentRole } = useStore();
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const isSuperAdmin = currentRole === 'super_admin';
+  const isDeptAdmin = currentRole === 'dept_admin';
   const isFaculty = currentRole === 'faculty';
+  const isStaff = currentRole === 'staff' || (currentUser?.roles?.includes('staff') && !currentUser?.roles?.includes('dept_admin') && !currentUser?.roles?.includes('faculty'));
   const isStudent = currentRole === 'student';
 
   const currentReport = yearlyReports.find(r => r.year === selectedYear) || yearlyReports[0];
@@ -208,6 +210,295 @@ export default function Dashboard() {
                  <p className="text-sm font-medium">Assignment Due</p>
                  <p className="text-xs text-muted-foreground">CS101 Project due tomorrow</p>
               </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  // Staff Dashboard - shows personal attendance and department info
+  if (isStaff) {
+    const staffAttendanceData = [
+      { month: 'Sep', present: 20, late: 2, absent: 0 },
+      { month: 'Oct', present: 21, late: 1, absent: 1 },
+      { month: 'Nov', present: 19, late: 2, absent: 1 },
+      { month: 'Dec', present: 1, late: 0, absent: 0 },
+    ];
+    
+    return (
+      <div className="space-y-6 animate-in fade-in duration-500">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-heading font-bold text-foreground">My Dashboard</h1>
+            <p className="text-muted-foreground">
+              Welcome back, {currentUser?.name}. Here's your overview.
+            </p>
+          </div>
+          <Badge variant="outline" className="text-sm px-4 py-2">
+            <Building2 className="w-4 h-4 mr-2" />
+            {currentUser?.dept || 'Department'}
+          </Badge>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-4">
+          <Card className="border-l-4 border-l-green-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Attendance Rate</CardTitle>
+              <CalendarCheck className="h-4 w-4 text-green-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-green-600">96%</div>
+              <p className="text-xs text-muted-foreground">This month</p>
+            </CardContent>
+          </Card>
+          <Card className="border-l-4 border-l-blue-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Days Present</CardTitle>
+              <Users className="h-4 w-4 text-blue-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">61</div>
+              <p className="text-xs text-muted-foreground">This semester</p>
+            </CardContent>
+          </Card>
+          <Card className="border-l-4 border-l-amber-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Late Arrivals</CardTitle>
+              <Clock className="h-4 w-4 text-amber-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-amber-600">5</div>
+              <p className="text-xs text-muted-foreground">This semester</p>
+            </CardContent>
+          </Card>
+          <Card className="border-l-4 border-l-red-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Days Absent</CardTitle>
+              <AlertTriangle className="h-4 w-4 text-red-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-red-600">2</div>
+              <p className="text-xs text-muted-foreground">This semester</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Monthly Attendance Overview</CardTitle>
+              <CardDescription>Your attendance record by month</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={staffAttendanceData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                  <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
+                  <Bar dataKey="present" fill="#22c55e" radius={[4, 4, 0, 0]} name="Present" />
+                  <Bar dataKey="late" fill="#f59e0b" radius={[4, 4, 0, 0]} name="Late" />
+                  <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name="Absent" />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Quick Actions</CardTitle>
+              <CardDescription>Common tasks and notifications</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="p-4 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-green-100 dark:bg-green-800 flex items-center justify-center">
+                    <CalendarCheck className="w-5 h-5 text-green-600 dark:text-green-400" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-green-800 dark:text-green-300">Today's Status</p>
+                    <p className="text-sm text-green-600 dark:text-green-400">Checked in at 8:45 AM</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="font-medium mb-2">Upcoming</p>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span>Department Meeting</span>
+                    <span className="text-muted-foreground">Tomorrow 10:00 AM</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Monthly Review</span>
+                    <span className="text-muted-foreground">Dec 15</span>
+                  </div>
+                </div>
+              </div>
+
+              {ALERTS.length > 0 && (
+                <div className="p-4 bg-destructive/10 rounded-lg border border-destructive/20">
+                  <div className="flex items-center gap-2 text-destructive font-medium mb-2">
+                    <AlertTriangle className="w-4 h-4" />
+                    Active Alerts
+                  </div>
+                  {ALERTS.map(alert => (
+                    <p key={alert.id} className="text-sm text-destructive/80">{alert.type} - {alert.location}</p>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  // Dept Admin Dashboard - department overview and management
+  if (isDeptAdmin) {
+    const deptStats = {
+      faculty: 8,
+      staff: 4,
+      students: 245,
+      courses: 12,
+      avgAttendance: 93.5,
+    };
+
+    return (
+      <div className="space-y-6 animate-in fade-in duration-500">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-heading font-bold text-foreground">Department Dashboard</h1>
+            <p className="text-muted-foreground">
+              Welcome back, {currentUser?.name}. Here's your department overview.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Badge variant="default" className="text-sm px-4 py-2">
+              <Building2 className="w-4 h-4 mr-2" />
+              {currentUser?.dept || 'Department'}
+            </Badge>
+          </div>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+          <Card className="border-l-4 border-l-blue-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Faculty</CardTitle>
+              <BookOpen className="h-4 w-4 text-blue-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{deptStats.faculty}</div>
+              <p className="text-xs text-muted-foreground">Teaching staff</p>
+            </CardContent>
+          </Card>
+          <Card className="border-l-4 border-l-teal-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Staff</CardTitle>
+              <Users className="h-4 w-4 text-teal-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{deptStats.staff}</div>
+              <p className="text-xs text-muted-foreground">Administrative</p>
+            </CardContent>
+          </Card>
+          <Card className="border-l-4 border-l-green-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Students</CardTitle>
+              <GraduationCap className="h-4 w-4 text-green-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{deptStats.students}</div>
+              <p className="text-xs text-muted-foreground">Enrolled</p>
+            </CardContent>
+          </Card>
+          <Card className="border-l-4 border-l-purple-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Courses</CardTitle>
+              <BookOpen className="h-4 w-4 text-purple-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{deptStats.courses}</div>
+              <p className="text-xs text-muted-foreground">Active courses</p>
+            </CardContent>
+          </Card>
+          <Card className="border-l-4 border-l-amber-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Attendance</CardTitle>
+              <CalendarCheck className="h-4 w-4 text-amber-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{deptStats.avgAttendance}%</div>
+              <p className="text-xs text-muted-foreground">Dept. average</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-7">
+          <Card className="col-span-4">
+            <CardHeader>
+              <CardTitle>Weekly Attendance Trend</CardTitle>
+              <CardDescription>Department-wide attendance this week</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={weeklyData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                  <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} />
+                  <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
+                  <Bar dataKey="attendance" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} barSize={40} />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          <Card className="col-span-3">
+            <CardHeader>
+              <CardTitle>Today's Overview</CardTitle>
+              <CardDescription>Staff and faculty attendance status</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between p-3 bg-green-50 dark:bg-green-900/20 rounded-lg">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-green-100 dark:bg-green-800 flex items-center justify-center">
+                    <Users className="w-4 h-4 text-green-600" />
+                  </div>
+                  <span className="font-medium">Present</span>
+                </div>
+                <span className="text-2xl font-bold text-green-600">10</span>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-800 flex items-center justify-center">
+                    <Clock className="w-4 h-4 text-amber-600" />
+                  </div>
+                  <span className="font-medium">Late</span>
+                </div>
+                <span className="text-2xl font-bold text-amber-600">1</span>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-red-50 dark:bg-red-900/20 rounded-lg">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-800 flex items-center justify-center">
+                    <AlertTriangle className="w-4 h-4 text-red-600" />
+                  </div>
+                  <span className="font-medium">Absent</span>
+                </div>
+                <span className="text-2xl font-bold text-red-600">1</span>
+              </div>
+
+              {ALERTS.length > 0 && (
+                <div className="mt-4 p-3 bg-destructive/10 rounded-lg border border-destructive/20">
+                  <div className="flex items-center gap-2 text-destructive font-medium mb-2">
+                    <AlertTriangle className="w-4 h-4" />
+                    Active Alerts
+                  </div>
+                  {ALERTS.map(alert => (
+                    <p key={alert.id} className="text-sm text-destructive/80">{alert.type} - {alert.location}</p>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
