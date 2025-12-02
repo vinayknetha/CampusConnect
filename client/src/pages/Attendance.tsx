@@ -1037,7 +1037,6 @@ export default function Attendance() {
 
   // Staff view - shows their own attendance history
   if (isStaff) {
-    // Note: DebugBanner added inside return below
     // Generate mock attendance data for the current month
     const generateAttendanceHistory = () => {
       const today = new Date();
