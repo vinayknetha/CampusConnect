@@ -166,6 +166,7 @@ export const attendanceRecords = pgTable("attendance_records", {
   studentId: varchar("student_id").references(() => users.id, { onDelete: 'cascade' }).notNull(),
   sessionId: varchar("session_id"), // References attendance_sessions.id
   status: text("status").notNull(), // 'present', 'absent', 'late', 'pending'
+  markingRound: integer("marking_round").default(1), // 1, 2, or 3 for multi-round marking
   markedAt: timestamp("marked_at").defaultNow().notNull(),
   markedBy: varchar("marked_by").references(() => users.id),
   method: text("method"), // 'qr', 'geofence', 'manual', 'facial', 'swipe'
@@ -197,7 +198,11 @@ export const attendanceSessions = pgTable("attendance_sessions", {
   courseId: varchar("course_id").references(() => courses.id, { onDelete: 'cascade' }).notNull(),
   facultyId: varchar("faculty_id").references(() => users.id).notNull(),
   token: text("token").notNull().unique(),
-  status: text("status").notNull().default('active'), // 'active', 'expired', 'closed'
+  status: text("status").notNull().default('active'), // 'active', 'expired', 'closed', 'finalized'
+  currentRound: integer("current_round").default(1), // Current marking round (1, 2, or 3)
+  maxRounds: integer("max_rounds").default(3), // Maximum allowed rounds for session
+  isFinalized: boolean("is_finalized").default(false), // Whether marking is finalized
+  finalizedAt: timestamp("finalized_at"), // When the session was finalized
   startsAt: timestamp("starts_at").defaultNow().notNull(),
   expiresAt: timestamp("expires_at").notNull(),
   refreshInterval: integer("refresh_interval").default(30), // seconds

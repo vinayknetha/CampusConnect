@@ -489,16 +489,30 @@ export async function registerRoutes(
   app.post("/api/attendance", async (req, res) => {
     try {
       const userId = req.headers['x-user-id'] as string;
-      const { courseId, studentId, status, method, location, geoVerified, notes } = req.body;
+      const { courseId, studentId, status, method, location, geoVerified, notes, sessionId, markingRound } = req.body;
       
       if (!courseId || !studentId || !status) {
         return res.status(400).json({ error: "Course ID, Student ID, and status are required" });
       }
       
+      // If sessionId provided, check if session is finalized
+      let currentRound = markingRound || 1;
+      if (sessionId) {
+        const session = await storage.getAttendanceSession(sessionId);
+        if (session) {
+          if (session.isFinalized) {
+            return res.status(400).json({ error: "Cannot mark attendance - session has been finalized" });
+          }
+          currentRound = session.currentRound || 1;
+        }
+      }
+      
       const record = await storage.markAttendance({
         courseId,
         studentId,
+        sessionId,
         status,
+        markingRound: currentRound,
         markedBy: userId || undefined,
         method: method || 'manual',
         location,
@@ -660,6 +674,85 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error closing session:", error);
       res.status(500).json({ error: "Failed to close session" });
+    }
+  });
+  
+  // Advance to next marking round
+  app.post("/api/attendance/sessions/:sessionId/next-round", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      
+      const session = await storage.getAttendanceSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found" });
+      }
+      
+      if (session.isFinalized) {
+        return res.status(400).json({ error: "Session has already been finalized" });
+      }
+      
+      const currentRound = session.currentRound || 1;
+      const maxRounds = session.maxRounds || 3;
+      
+      if (currentRound >= maxRounds) {
+        return res.status(400).json({ 
+          error: `Cannot advance beyond round ${maxRounds}. Please finalize the session.`,
+          currentRound,
+          maxRounds
+        });
+      }
+      
+      const updatedSession = await storage.advanceSessionRound(sessionId);
+      res.json(updatedSession);
+    } catch (error) {
+      console.error("Error advancing session round:", error);
+      res.status(500).json({ error: "Failed to advance to next round" });
+    }
+  });
+  
+  // Finalize marking for a session (no more changes allowed)
+  app.post("/api/attendance/sessions/:sessionId/finalize", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      
+      const session = await storage.getAttendanceSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found" });
+      }
+      
+      if (session.isFinalized) {
+        return res.status(400).json({ error: "Session has already been finalized" });
+      }
+      
+      const finalizedSession = await storage.finalizeSession(sessionId);
+      res.json(finalizedSession);
+    } catch (error) {
+      console.error("Error finalizing session:", error);
+      res.status(500).json({ error: "Failed to finalize session" });
+    }
+  });
+  
+  // Get attendance records grouped by marking round for a session
+  app.get("/api/attendance/sessions/:sessionId/rounds", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      
+      const session = await storage.getAttendanceSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found" });
+      }
+      
+      const records = await storage.getAttendanceBySessionGroupedByRound(sessionId);
+      res.json({
+        session,
+        currentRound: session.currentRound || 1,
+        maxRounds: session.maxRounds || 3,
+        isFinalized: session.isFinalized || false,
+        rounds: records
+      });
+    } catch (error) {
+      console.error("Error fetching session rounds:", error);
+      res.status(500).json({ error: "Failed to fetch session rounds" });
     }
   });
   

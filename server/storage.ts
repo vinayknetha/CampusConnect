@@ -143,11 +143,15 @@ export interface IStorage {
   
   // Attendance Sessions (QR-based)
   createAttendanceSession(session: InsertAttendanceSession): Promise<AttendanceSession>;
+  getAttendanceSession(sessionId: string): Promise<AttendanceSession | undefined>;
   getActiveSessionForCourse(courseId: string): Promise<AttendanceSession | undefined>;
   getAllActiveSessions(): Promise<AttendanceSession[]>;
   getSessionByToken(token: string): Promise<AttendanceSession | undefined>;
   updateSessionToken(sessionId: string, newToken: string, newExpiry: Date): Promise<AttendanceSession | undefined>;
   closeSession(sessionId: string): Promise<AttendanceSession | undefined>;
+  advanceSessionRound(sessionId: string): Promise<AttendanceSession | undefined>;
+  finalizeSession(sessionId: string): Promise<AttendanceSession | undefined>;
+  getAttendanceBySessionGroupedByRound(sessionId: string): Promise<{ round: number; records: AttendanceRecord[] }[]>;
   isStudentEnrolled(courseId: string, studentId: string): Promise<boolean>;
   hasStudentMarkedAttendance(courseId: string, studentId: string, date: Date): Promise<boolean>;
   hasStudentMarkedAttendanceForSession(courseId: string, studentId: string, sessionId: string): Promise<boolean>;
@@ -603,6 +607,70 @@ export class DbStorage implements IStorage {
       .where(eq(schema.attendanceSessions.id, sessionId))
       .returning();
     return result[0];
+  }
+
+  async getAttendanceSession(sessionId: string): Promise<AttendanceSession | undefined> {
+    const result = await db
+      .select()
+      .from(schema.attendanceSessions)
+      .where(eq(schema.attendanceSessions.id, sessionId))
+      .limit(1);
+    return result[0];
+  }
+
+  async advanceSessionRound(sessionId: string): Promise<AttendanceSession | undefined> {
+    const session = await this.getAttendanceSession(sessionId);
+    if (!session) return undefined;
+    
+    const currentRound = session.currentRound || 1;
+    const maxRounds = session.maxRounds || 3;
+    
+    if (currentRound >= maxRounds) return session;
+    
+    const result = await db
+      .update(schema.attendanceSessions)
+      .set({ 
+        currentRound: currentRound + 1,
+        updatedAt: new Date() 
+      })
+      .where(eq(schema.attendanceSessions.id, sessionId))
+      .returning();
+    return result[0];
+  }
+
+  async finalizeSession(sessionId: string): Promise<AttendanceSession | undefined> {
+    const result = await db
+      .update(schema.attendanceSessions)
+      .set({ 
+        isFinalized: true, 
+        finalizedAt: new Date(),
+        status: 'finalized',
+        updatedAt: new Date() 
+      })
+      .where(eq(schema.attendanceSessions.id, sessionId))
+      .returning();
+    return result[0];
+  }
+
+  async getAttendanceBySessionGroupedByRound(sessionId: string): Promise<{ round: number; records: AttendanceRecord[] }[]> {
+    const records = await db
+      .select()
+      .from(schema.attendanceRecords)
+      .where(eq(schema.attendanceRecords.sessionId, sessionId))
+      .orderBy(schema.attendanceRecords.markingRound, desc(schema.attendanceRecords.markedAt));
+    
+    const grouped = new Map<number, AttendanceRecord[]>();
+    for (const record of records) {
+      const round = record.markingRound || 1;
+      if (!grouped.has(round)) {
+        grouped.set(round, []);
+      }
+      grouped.get(round)!.push(record);
+    }
+    
+    return Array.from(grouped.entries())
+      .map(([round, records]) => ({ round, records }))
+      .sort((a, b) => a.round - b.round);
   }
 
   async isStudentEnrolled(courseId: string, studentId: string): Promise<boolean> {
