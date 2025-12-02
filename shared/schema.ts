@@ -107,6 +107,28 @@ export const insertCourseEnrollmentSchema = createInsertSchema(courseEnrollments
 export type InsertCourseEnrollment = z.infer<typeof insertCourseEnrollmentSchema>;
 export type CourseEnrollment = typeof courseEnrollments.$inferSelect;
 
+// Course Meetings Table - Structured class schedule
+export const courseMeetings = pgTable("course_meetings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  courseId: varchar("course_id").references(() => courses.id, { onDelete: 'cascade' }).notNull(),
+  dayOfWeek: integer("day_of_week").notNull(), // 0=Sunday, 1=Monday, ..., 6=Saturday
+  startTime: text("start_time").notNull(), // "09:00" format
+  endTime: text("end_time").notNull(), // "10:30" format
+  room: text("room"),
+  building: text("building"),
+  meetingType: text("meeting_type").default('lecture'), // 'lecture', 'lab', 'tutorial', 'seminar'
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertCourseMeetingSchema = createInsertSchema(courseMeetings).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertCourseMeeting = z.infer<typeof insertCourseMeetingSchema>;
+export type CourseMeeting = typeof courseMeetings.$inferSelect;
+
 // Attendance Records Table
 export const attendanceRecords = pgTable("attendance_records", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

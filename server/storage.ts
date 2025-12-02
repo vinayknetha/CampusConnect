@@ -9,6 +9,7 @@ import type {
   InsertCourse, Course,
   InsertCourseFaculty, CourseFaculty,
   InsertCourseEnrollment, CourseEnrollment,
+  InsertCourseMeeting, CourseMeeting,
   InsertAttendanceRecord, AttendanceRecord,
   InsertEmergencyAlert, EmergencyAlert,
   InsertNotification, Notification,
@@ -60,6 +61,28 @@ export interface CourseWithFaculty extends Course {
     title: string | null;
     isPrimary: boolean;
   }>;
+}
+
+export interface CalendarEvent {
+  id: string;
+  type: 'holiday' | 'class' | 'event';
+  title: string;
+  description?: string;
+  date: string; // YYYY-MM-DD
+  startTime?: string; // HH:MM
+  endTime?: string; // HH:MM
+  location?: string;
+  building?: string;
+  courseCode?: string;
+  courseName?: string;
+  meetingType?: string;
+  isAllDay: boolean;
+  color?: string;
+}
+
+export interface CourseMeetingWithCourse extends CourseMeeting {
+  courseCode: string;
+  courseName: string;
 }
 
 export interface IStorage {
@@ -1060,6 +1083,223 @@ export class DbStorage implements IStorage {
       .where(eq(schema.buildings.id, id))
       .returning();
     return result.length > 0;
+  }
+
+  // Course Meetings
+  async getCourseMeetings(courseId: string): Promise<CourseMeeting[]> {
+    return await db
+      .select()
+      .from(schema.courseMeetings)
+      .where(eq(schema.courseMeetings.courseId, courseId))
+      .orderBy(schema.courseMeetings.dayOfWeek, schema.courseMeetings.startTime);
+  }
+
+  async createCourseMeeting(meeting: InsertCourseMeeting): Promise<CourseMeeting> {
+    const [created] = await db.insert(schema.courseMeetings).values(meeting).returning();
+    return created;
+  }
+
+  async updateCourseMeeting(id: string, updates: Partial<InsertCourseMeeting>): Promise<CourseMeeting | undefined> {
+    const [updated] = await db
+      .update(schema.courseMeetings)
+      .set(updates)
+      .where(eq(schema.courseMeetings.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteCourseMeeting(id: string): Promise<boolean> {
+    const result = await db
+      .delete(schema.courseMeetings)
+      .where(eq(schema.courseMeetings.id, id))
+      .returning();
+    return result.length > 0;
+  }
+
+  // Calendar - Get faculty calendar events
+  async getFacultyCalendarEvents(facultyId: string, startDate: Date, endDate: Date): Promise<CalendarEvent[]> {
+    const events: CalendarEvent[] = [];
+    
+    // Get holidays in date range
+    const holidays = await db
+      .select()
+      .from(schema.holidays)
+      .where(
+        and(
+          sql`${schema.holidays.date} >= ${startDate}`,
+          sql`${schema.holidays.date} <= ${endDate}`
+        )
+      );
+    
+    for (const holiday of holidays) {
+      events.push({
+        id: `holiday-${holiday.id}`,
+        type: 'holiday',
+        title: holiday.name,
+        date: holiday.date.toISOString().split('T')[0],
+        isAllDay: true,
+        color: '#ef4444',
+      });
+    }
+    
+    // Get faculty courses and their meetings
+    const facultyCourses = await db
+      .select({
+        courseId: schema.courseFaculty.courseId,
+        courseCode: schema.courses.code,
+        courseName: schema.courses.name,
+      })
+      .from(schema.courseFaculty)
+      .innerJoin(schema.courses, eq(schema.courseFaculty.courseId, schema.courses.id))
+      .where(eq(schema.courseFaculty.facultyId, facultyId));
+    
+    const courseIds = facultyCourses.map(c => c.courseId);
+    
+    if (courseIds.length > 0) {
+      const meetings = await db
+        .select()
+        .from(schema.courseMeetings)
+        .where(
+          and(
+            inArray(schema.courseMeetings.courseId, courseIds),
+            eq(schema.courseMeetings.isActive, true)
+          )
+        );
+      
+      // Expand meetings to actual dates in the range
+      const current = new Date(startDate);
+      while (current <= endDate) {
+        const dayOfWeek = current.getDay();
+        
+        for (const meeting of meetings) {
+          if (meeting.dayOfWeek === dayOfWeek) {
+            const course = facultyCourses.find(c => c.courseId === meeting.courseId);
+            if (course) {
+              const dateStr = current.toISOString().split('T')[0];
+              events.push({
+                id: `class-${meeting.id}-${dateStr}`,
+                type: 'class',
+                title: course.courseCode,
+                description: course.courseName,
+                date: dateStr,
+                startTime: meeting.startTime,
+                endTime: meeting.endTime,
+                location: meeting.room || undefined,
+                building: meeting.building || undefined,
+                courseCode: course.courseCode,
+                courseName: course.courseName,
+                meetingType: meeting.meetingType || 'lecture',
+                isAllDay: false,
+                color: '#6366f1',
+              });
+            }
+          }
+        }
+        
+        current.setDate(current.getDate() + 1);
+      }
+    }
+    
+    return events.sort((a, b) => {
+      const dateCompare = a.date.localeCompare(b.date);
+      if (dateCompare !== 0) return dateCompare;
+      if (a.isAllDay && !b.isAllDay) return -1;
+      if (!a.isAllDay && b.isAllDay) return 1;
+      return (a.startTime || '').localeCompare(b.startTime || '');
+    });
+  }
+
+  // Calendar - Get student calendar events
+  async getStudentCalendarEvents(studentId: string, startDate: Date, endDate: Date): Promise<CalendarEvent[]> {
+    const events: CalendarEvent[] = [];
+    
+    // Get holidays in date range
+    const holidays = await db
+      .select()
+      .from(schema.holidays)
+      .where(
+        and(
+          sql`${schema.holidays.date} >= ${startDate}`,
+          sql`${schema.holidays.date} <= ${endDate}`
+        )
+      );
+    
+    for (const holiday of holidays) {
+      events.push({
+        id: `holiday-${holiday.id}`,
+        type: 'holiday',
+        title: holiday.name,
+        date: holiday.date.toISOString().split('T')[0],
+        isAllDay: true,
+        color: '#ef4444',
+      });
+    }
+    
+    // Get student enrolled courses and their meetings
+    const enrolledCourses = await db
+      .select({
+        courseId: schema.courseEnrollments.courseId,
+        courseCode: schema.courses.code,
+        courseName: schema.courses.name,
+      })
+      .from(schema.courseEnrollments)
+      .innerJoin(schema.courses, eq(schema.courseEnrollments.courseId, schema.courses.id))
+      .where(eq(schema.courseEnrollments.studentId, studentId));
+    
+    const courseIds = enrolledCourses.map(c => c.courseId);
+    
+    if (courseIds.length > 0) {
+      const meetings = await db
+        .select()
+        .from(schema.courseMeetings)
+        .where(
+          and(
+            inArray(schema.courseMeetings.courseId, courseIds),
+            eq(schema.courseMeetings.isActive, true)
+          )
+        );
+      
+      // Expand meetings to actual dates in the range
+      const current = new Date(startDate);
+      while (current <= endDate) {
+        const dayOfWeek = current.getDay();
+        
+        for (const meeting of meetings) {
+          if (meeting.dayOfWeek === dayOfWeek) {
+            const course = enrolledCourses.find(c => c.courseId === meeting.courseId);
+            if (course) {
+              const dateStr = current.toISOString().split('T')[0];
+              events.push({
+                id: `class-${meeting.id}-${dateStr}`,
+                type: 'class',
+                title: course.courseCode,
+                description: course.courseName,
+                date: dateStr,
+                startTime: meeting.startTime,
+                endTime: meeting.endTime,
+                location: meeting.room || undefined,
+                building: meeting.building || undefined,
+                courseCode: course.courseCode,
+                courseName: course.courseName,
+                meetingType: meeting.meetingType || 'lecture',
+                isAllDay: false,
+                color: '#10b981',
+              });
+            }
+          }
+        }
+        
+        current.setDate(current.getDate() + 1);
+      }
+    }
+    
+    return events.sort((a, b) => {
+      const dateCompare = a.date.localeCompare(b.date);
+      if (dateCompare !== 0) return dateCompare;
+      if (a.isAllDay && !b.isAllDay) return -1;
+      if (!a.isAllDay && b.isAllDay) return 1;
+      return (a.startTime || '').localeCompare(b.startTime || '');
+    });
   }
 }
 

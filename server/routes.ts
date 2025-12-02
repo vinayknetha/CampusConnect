@@ -782,5 +782,127 @@ export async function registerRoutes(
     }
   });
 
+  // Calendar API Routes
+  app.get("/api/calendar/faculty", async (req, res) => {
+    try {
+      const userId = req.headers['x-user-id'] as string;
+      const userRole = req.headers['x-user-role'] as string;
+      
+      if (!userId || userRole !== 'faculty') {
+        return res.status(403).json({ error: "Faculty access required" });
+      }
+      
+      const { start, end } = req.query;
+      if (!start || !end) {
+        return res.status(400).json({ error: "Start and end dates are required" });
+      }
+      
+      const startDate = new Date(start as string);
+      const endDate = new Date(end as string);
+      
+      if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+        return res.status(400).json({ error: "Invalid date format" });
+      }
+      
+      const events = await storage.getFacultyCalendarEvents(userId, startDate, endDate);
+      res.json(events);
+    } catch (error) {
+      console.error("Error fetching faculty calendar:", error);
+      res.status(500).json({ error: "Failed to fetch calendar events" });
+    }
+  });
+
+  app.get("/api/calendar/student", async (req, res) => {
+    try {
+      const userId = req.headers['x-user-id'] as string;
+      const userRole = req.headers['x-user-role'] as string;
+      
+      if (!userId || userRole !== 'student') {
+        return res.status(403).json({ error: "Student access required" });
+      }
+      
+      const { start, end } = req.query;
+      if (!start || !end) {
+        return res.status(400).json({ error: "Start and end dates are required" });
+      }
+      
+      const startDate = new Date(start as string);
+      const endDate = new Date(end as string);
+      
+      if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+        return res.status(400).json({ error: "Invalid date format" });
+      }
+      
+      const events = await storage.getStudentCalendarEvents(userId, startDate, endDate);
+      res.json(events);
+    } catch (error) {
+      console.error("Error fetching student calendar:", error);
+      res.status(500).json({ error: "Failed to fetch calendar events" });
+    }
+  });
+
+  // Public holidays endpoint for calendar (accessible by faculty and students)
+  app.get("/api/calendar/holidays", async (req, res) => {
+    try {
+      const { start, end } = req.query;
+      if (!start || !end) {
+        return res.status(400).json({ error: "Start and end dates are required" });
+      }
+      
+      const year = new Date(start as string).getFullYear();
+      const holidays = await storage.getHolidaysByYear(year);
+      res.json(holidays);
+    } catch (error) {
+      console.error("Error fetching holidays for calendar:", error);
+      res.status(500).json({ error: "Failed to fetch holidays" });
+    }
+  });
+
+  // Course Meetings API Routes
+  app.get("/api/courses/:courseId/meetings", async (req, res) => {
+    try {
+      const meetings = await storage.getCourseMeetings(req.params.courseId);
+      res.json(meetings);
+    } catch (error) {
+      console.error("Error fetching course meetings:", error);
+      res.status(500).json({ error: "Failed to fetch course meetings" });
+    }
+  });
+
+  app.post("/api/courses/:courseId/meetings", async (req, res) => {
+    try {
+      const { dayOfWeek, startTime, endTime, room, building, meetingType } = req.body;
+      if (dayOfWeek === undefined || !startTime || !endTime) {
+        return res.status(400).json({ error: "Day of week, start time, and end time are required" });
+      }
+      const meeting = await storage.createCourseMeeting({
+        courseId: req.params.courseId,
+        dayOfWeek,
+        startTime,
+        endTime,
+        room,
+        building,
+        meetingType,
+      });
+      res.status(201).json(meeting);
+    } catch (error) {
+      console.error("Error creating course meeting:", error);
+      res.status(500).json({ error: "Failed to create course meeting" });
+    }
+  });
+
+  app.delete("/api/course-meetings/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteCourseMeeting(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Course meeting not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting course meeting:", error);
+      res.status(500).json({ error: "Failed to delete course meeting" });
+    }
+  });
+
   return httpServer;
 }
