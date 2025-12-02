@@ -76,6 +76,7 @@ export interface CalendarEvent {
   courseCode?: string;
   courseName?: string;
   meetingType?: string;
+  facultyName?: string;
   isAllDay: boolean;
   color?: string;
 }
@@ -1249,6 +1250,24 @@ export class DbStorage implements IStorage {
     const courseIds = enrolledCourses.map(c => c.courseId);
     
     if (courseIds.length > 0) {
+      // Get primary faculty for each course
+      const courseFaculty = await db
+        .select({
+          courseId: schema.courseFaculty.courseId,
+          facultyName: schema.users.name,
+        })
+        .from(schema.courseFaculty)
+        .innerJoin(schema.users, eq(schema.courseFaculty.facultyId, schema.users.id))
+        .where(
+          and(
+            inArray(schema.courseFaculty.courseId, courseIds),
+            eq(schema.courseFaculty.isPrimary, true)
+          )
+        );
+      
+      // Create a map of courseId to faculty name
+      const facultyMap = new Map(courseFaculty.map(cf => [cf.courseId, cf.facultyName]));
+      
       const meetings = await db
         .select()
         .from(schema.courseMeetings)
@@ -1282,6 +1301,7 @@ export class DbStorage implements IStorage {
                 courseCode: course.courseCode,
                 courseName: course.courseName,
                 meetingType: meeting.meetingType || 'lecture',
+                facultyName: facultyMap.get(course.courseId) || undefined,
                 isAllDay: false,
                 color: '#10b981',
               });

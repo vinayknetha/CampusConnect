@@ -30,6 +30,7 @@ interface CalendarEvent {
   courseCode?: string;
   courseName?: string;
   meetingType?: string;
+  facultyName?: string;
   isAllDay: boolean;
   color?: string;
 }
@@ -200,7 +201,7 @@ export default function CalendarPage() {
     return (
       <div 
         key={event.id}
-        className={`${baseClasses} rounded flex items-center gap-1`}
+        className={`${baseClasses} rounded flex flex-col`}
         style={{ 
           backgroundColor: event.color ? `${event.color}20` : '#6366f120',
           color: event.color || '#6366f1',
@@ -208,10 +209,15 @@ export default function CalendarPage() {
         }}
         data-testid={`event-class-${event.id}`}
       >
-        <Book className="h-3 w-3 flex-shrink-0" />
-        <span className="truncate font-medium">{event.title}</span>
-        {!compact && event.startTime && (
-          <span className="text-xs opacity-75">{event.startTime}</span>
+        <div className="flex items-center gap-1">
+          <Book className="h-3 w-3 flex-shrink-0" />
+          <span className="truncate font-medium">{event.title}</span>
+          {!compact && event.startTime && (
+            <span className="text-xs opacity-75">{event.startTime}</span>
+          )}
+        </div>
+        {!compact && event.facultyName && currentRole === 'student' && (
+          <span className="text-xs opacity-75 truncate pl-4">{event.facultyName}</span>
         )}
       </div>
     );
@@ -290,7 +296,12 @@ export default function CalendarPage() {
                             {event.startTime} - {event.endTime}
                           </div>
                         )}
-                        {pos.height > 60 && event.location && (
+                        {pos.height > 60 && event.facultyName && currentRole === 'student' && (
+                          <div className="text-xs text-muted-foreground truncate">
+                            {event.facultyName}
+                          </div>
+                        )}
+                        {pos.height > 80 && event.location && (
                           <div className="text-xs text-muted-foreground truncate flex items-center gap-1">
                             <MapPin className="h-3 w-3" />
                             {event.building ? `${event.building} - ${event.location}` : event.location}
