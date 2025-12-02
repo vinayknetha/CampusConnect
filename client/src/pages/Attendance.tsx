@@ -52,6 +52,9 @@ interface AttendanceRecord {
   markedAt: string;
   method?: string;
   geoVerified?: boolean;
+  sessionId?: string;
+  sessionStartTime?: string;
+  sessionEndTime?: string;
 }
 
 interface AttendeeRecord {
