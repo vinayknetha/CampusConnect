@@ -1352,6 +1352,12 @@ export default function Attendance() {
                             <div>
                               <h4 className="font-semibold text-lg">{course?.code || 'Unknown'}</h4>
                               <p className="text-sm text-muted-foreground">{course?.name || 'Unknown Course'}</p>
+                              {course?.faculty && course.faculty.length > 0 && (
+                                <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                                  <Users className="w-3 h-3" />
+                                  {course.faculty.find(f => f.isPrimary)?.name || course.faculty[0]?.name}
+                                </p>
+                              )}
                             </div>
                           </div>
                           <div className="flex items-center gap-4">
