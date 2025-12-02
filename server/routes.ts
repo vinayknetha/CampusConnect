@@ -544,20 +544,6 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/attendance/:id", async (req, res) => {
-    try {
-      const record = await storage.getAttendanceRecord(req.params.id);
-      if (!record) {
-        return res.status(404).json({ error: "Attendance record not found" });
-      }
-      await storage.deleteAttendanceRecord(req.params.id);
-      res.json({ success: true, message: "Attendance record deleted" });
-    } catch (error) {
-      console.error("Error deleting attendance record:", error);
-      res.status(500).json({ error: "Failed to delete attendance record" });
-    }
-  });
-
   // ====== QR-Based Attendance Session Routes ======
   
   // Start a new QR attendance session (faculty only)

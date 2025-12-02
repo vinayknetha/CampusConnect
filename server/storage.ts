@@ -140,7 +140,6 @@ export interface IStorage {
   getAttendanceByStudent(studentId: string): Promise<AttendanceRecord[]>;
   markAttendance(record: InsertAttendanceRecord): Promise<AttendanceRecord>;
   updateAttendance(id: string, updates: Partial<InsertAttendanceRecord>): Promise<AttendanceRecord | undefined>;
-  deleteAttendanceRecord(id: string): Promise<void>;
   
   // Attendance Sessions (QR-based)
   createAttendanceSession(session: InsertAttendanceSession): Promise<AttendanceSession>;
@@ -542,10 +541,6 @@ export class DbStorage implements IStorage {
       .where(eq(schema.attendanceRecords.id, id))
       .returning();
     return result[0];
-  }
-
-  async deleteAttendanceRecord(id: string): Promise<void> {
-    await db.delete(schema.attendanceRecords).where(eq(schema.attendanceRecords.id, id));
   }
 
   // Attendance Sessions (QR-based)

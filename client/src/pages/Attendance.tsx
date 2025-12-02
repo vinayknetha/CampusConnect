@@ -1263,7 +1263,7 @@ export default function Attendance() {
                         
                         {/* Action Buttons */}
                         <div className="flex items-center gap-2 flex-wrap">
-                          {isActive && !isMarked && status !== 'absent' && (
+                          {isActive && !isMarked && (
                             <Button
                               size="default"
                               className="gap-2 bg-primary hover:bg-primary/90"
@@ -1282,7 +1282,7 @@ export default function Attendance() {
                               ) : (
                                 <>
                                   <QrCode className="w-4 h-4" />
-                                  Scan to Mark
+                                  {status === 'absent' ? 'Changed Mind? Scan Now' : 'Scan to Mark'}
                                 </>
                               )}
                             </Button>
@@ -1323,39 +1323,10 @@ export default function Attendance() {
                               Not Able to Attend
                             </Button>
                           )}
-                          
-                          {status === 'absent' && (
-                            <Button
-                              size="default"
-                              variant="outline"
-                              className="gap-2"
-                              onClick={async () => {
-                                const record = studentTodayAttendance.find(r => r.courseId === course.id);
-                                if (record) {
-                                  try {
-                                    const res = await fetch(`/api/attendance/${record.id}`, {
-                                      method: 'DELETE',
-                                      headers: { 'x-user-id': currentUser?.id || '' }
-                                    });
-                                    if (res.ok) {
-                                      queryClient.invalidateQueries({ queryKey: ['student-attendance-today'] });
-                                      setScanResult({ success: true, message: `Changed mind - you can now mark attendance for ${course.name}` });
-                                    }
-                                  } catch (error) {
-                                    console.error('Error undoing not attending:', error);
-                                  }
-                                }
-                              }}
-                              data-testid={`button-undo-not-attending-${course.id}`}
-                            >
-                              <RefreshCw className="w-4 h-4" />
-                              Changed My Mind
-                            </Button>
-                          )}
                         </div>
                       </div>
                       
-                      {isActive && !isMarked && status !== 'absent' && (
+                      {isActive && !isMarked && (
                         <div className="mt-3 pt-3 border-t border-primary/20">
                           <p className="text-sm text-primary font-medium flex items-center gap-2">
                             <div className="w-2 h-2 bg-primary rounded-full animate-pulse" />
