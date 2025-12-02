@@ -70,6 +70,8 @@ export default function Settings() {
   const [orgName, setOrgName] = useState('');
   const [academicYear, setAcademicYear] = useState('');
   const [currentSemester, setCurrentSemester] = useState('');
+  const [semesterStartDate, setSemesterStartDate] = useState('');
+  const [semesterEndDate, setSemesterEndDate] = useState('');
   const [timezone, setTimezone] = useState('');
   
   const [newHolidayOpen, setNewHolidayOpen] = useState(false);
@@ -129,6 +131,8 @@ export default function Settings() {
       setOrgName(settings.organization_name || '');
       setAcademicYear(settings.academic_year || new Date().getFullYear().toString());
       setCurrentSemester(settings.current_semester || 'Fall');
+      setSemesterStartDate(settings.semester_start_date || '');
+      setSemesterEndDate(settings.semester_end_date || '');
       setTimezone(settings.timezone || 'America/New_York');
     }
   }, [settings]);
@@ -255,7 +259,13 @@ export default function Settings() {
   };
 
   const handleSaveAcademicSettings = () => {
-    saveSettingsMutation.mutate({ academic_year: academicYear, current_semester: currentSemester });
+    const settingsToSave: Record<string, string> = { 
+      academic_year: academicYear, 
+      current_semester: currentSemester 
+    };
+    if (semesterStartDate) settingsToSave.semester_start_date = semesterStartDate;
+    if (semesterEndDate) settingsToSave.semester_end_date = semesterEndDate;
+    saveSettingsMutation.mutate(settingsToSave);
   };
 
   const handleSaveTimezone = () => {
@@ -417,6 +427,28 @@ export default function Settings() {
                           ))}
                         </SelectContent>
                       </Select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="semester-start">Semester Start Date</Label>
+                      <Input
+                        id="semester-start"
+                        type="date"
+                        data-testid="input-semester-start"
+                        value={semesterStartDate}
+                        onChange={(e) => setSemesterStartDate(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="semester-end">Semester End Date</Label>
+                      <Input
+                        id="semester-end"
+                        type="date"
+                        data-testid="input-semester-end"
+                        value={semesterEndDate}
+                        onChange={(e) => setSemesterEndDate(e.target.value)}
+                      />
                     </div>
                   </div>
                   <Button 
