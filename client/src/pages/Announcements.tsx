@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useStore } from '@/lib/store';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent } from '@/components/ui/card';
@@ -300,6 +300,8 @@ export default function AnnouncementsPage() {
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
 
   const canCreate = currentRole === 'super_admin' || currentRole === 'dept_admin' || currentRole === 'faculty';
+  const isDeptAdmin = currentRole === 'dept_admin';
+  const isSuperAdmin = currentRole === 'super_admin';
 
   // Fetch announcements scoped to user
   const { data: announcements = [], isLoading, error } = useQuery({
@@ -376,6 +378,13 @@ export default function AnnouncementsPage() {
     setSelectedUsers([]);
   };
 
+  // Get the current user's department ID for Dept Admin targeting
+  const userDepartmentId = useMemo(() => {
+    if (!currentUser?.dept) return null;
+    const dept = departments.find((d: Department) => d.name === currentUser.dept);
+    return dept?.id || null;
+  }, [departments, currentUser?.dept]);
+
   const handleSubmit = () => {
     if (!formData.title || !formData.content) {
       toast({
@@ -395,7 +404,10 @@ export default function AnnouncementsPage() {
       targetUserId?: string | null;
     }[] = [];
 
-    if (targetAll) {
+    // For Dept Admin, always target their department
+    if (isDeptAdmin && userDepartmentId) {
+      targets.push({ targetType: 'department', targetDepartmentId: userDepartmentId });
+    } else if (targetAll) {
       targets.push({ targetType: 'all' });
     } else {
       // Add role targets
@@ -562,155 +574,166 @@ export default function AnnouncementsPage() {
                       Target Audience
                     </Label>
                     
-                    <div className="flex items-center space-x-2">
-                      <Checkbox 
-                        id="target-all"
-                        checked={targetAll}
-                        onCheckedChange={(checked) => setTargetAll(checked === true)}
-                      />
-                      <label htmlFor="target-all" className="text-sm font-medium cursor-pointer">
-                        Send to Everyone
-                      </label>
-                    </div>
-
-                    {!targetAll && (
-                      <div className="space-y-4 pl-6 border-l-2 border-muted">
-                        {/* Role Selection */}
-                        <div className="space-y-2">
-                          <Label className="text-sm flex items-center gap-2">
-                            <Users className="w-4 h-4" />
-                            By Role
-                          </Label>
-                          <div className="flex flex-wrap gap-2">
-                            {['student', 'faculty', 'dept_admin', 'super_admin'].map(role => (
-                              <div key={role} className="flex items-center space-x-2">
-                                <Checkbox 
-                                  id={`role-${role}`}
-                                  checked={selectedRoles.includes(role)}
-                                  onCheckedChange={(checked) => {
-                                    setSelectedRoles(prev => 
-                                      checked 
-                                        ? [...prev, role]
-                                        : prev.filter(r => r !== role)
-                                    );
-                                  }}
-                                />
-                                <label htmlFor={`role-${role}`} className="text-sm cursor-pointer capitalize">
-                                  {roleLabels[role] || role}
-                                </label>
-                              </div>
-                            ))}
-                          </div>
+                    {isDeptAdmin ? (
+                      <div className="bg-muted/50 rounded-lg p-3 flex items-center gap-2">
+                        <Building2 className="w-4 h-4 text-primary" />
+                        <span className="text-sm">
+                          This announcement will be sent to all members of <strong>{currentUser?.dept}</strong> department.
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center space-x-2">
+                          <Checkbox 
+                            id="target-all"
+                            checked={targetAll}
+                            onCheckedChange={(checked) => setTargetAll(checked === true)}
+                          />
+                          <label htmlFor="target-all" className="text-sm font-medium cursor-pointer">
+                            Send to Everyone
+                          </label>
                         </div>
 
-                        {/* Department Selection */}
-                        {departments.length > 0 && (
-                          <div className="space-y-2">
-                            <Label className="text-sm flex items-center gap-2">
-                              <Building2 className="w-4 h-4" />
-                              By Department
-                            </Label>
-                            <div className="flex flex-wrap gap-2">
-                              {departments.map((dept: Department) => (
-                                <div key={dept.id} className="flex items-center space-x-2">
-                                  <Checkbox 
-                                    id={`dept-${dept.id}`}
-                                    checked={selectedDepartments.includes(dept.id)}
-                                    onCheckedChange={(checked) => {
-                                      setSelectedDepartments(prev => 
-                                        checked 
-                                          ? [...prev, dept.id]
-                                          : prev.filter(d => d !== dept.id)
-                                      );
-                                    }}
-                                  />
-                                  <label htmlFor={`dept-${dept.id}`} className="text-sm cursor-pointer">
-                                    {dept.name}
-                                  </label>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Course Selection */}
-                        {courses.length > 0 && (
-                          <div className="space-y-2">
-                            <Label className="text-sm flex items-center gap-2">
-                              <BookOpen className="w-4 h-4" />
-                              By Course
-                            </Label>
-                            <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
-                              {courses.map((course: Course) => (
-                                <div key={course.id} className="flex items-center space-x-2">
-                                  <Checkbox 
-                                    id={`course-${course.id}`}
-                                    checked={selectedCourses.includes(course.id)}
-                                    onCheckedChange={(checked) => {
-                                      setSelectedCourses(prev => 
-                                        checked 
-                                          ? [...prev, course.id]
-                                          : prev.filter(c => c !== course.id)
-                                      );
-                                    }}
-                                  />
-                                  <label htmlFor={`course-${course.id}`} className="text-sm cursor-pointer">
-                                    {course.code} - {course.name}
-                                  </label>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Individual User Selection */}
-                        {users.length > 0 && (
-                          <div className="space-y-2">
-                            <Label className="text-sm flex items-center gap-2">
-                              <User className="w-4 h-4" />
-                              Specific Users
-                            </Label>
-                            <Select
-                              value=""
-                              onValueChange={(value) => {
-                                if (value && !selectedUsers.includes(value)) {
-                                  setSelectedUsers(prev => [...prev, value]);
-                                }
-                              }}
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder="Add individual user..." />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {users
-                                  .filter((u: UserData) => !selectedUsers.includes(u.id))
-                                  .map((user: UserData) => (
-                                    <SelectItem key={user.id} value={user.id}>
-                                      {user.name} ({user.email})
-                                    </SelectItem>
-                                  ))}
-                              </SelectContent>
-                            </Select>
-                            {selectedUsers.length > 0 && (
+                        {!targetAll && (
+                          <div className="space-y-4 pl-6 border-l-2 border-muted">
+                            {/* Role Selection */}
+                            <div className="space-y-2">
+                              <Label className="text-sm flex items-center gap-2">
+                                <Users className="w-4 h-4" />
+                                By Role
+                              </Label>
                               <div className="flex flex-wrap gap-2">
-                                {selectedUsers.map(userId => {
-                                  const user = users.find((u: UserData) => u.id === userId);
-                                  return (
-                                    <Badge 
-                                      key={userId} 
-                                      variant="secondary"
-                                      className="cursor-pointer hover:bg-destructive/20"
-                                      onClick={() => setSelectedUsers(prev => prev.filter(id => id !== userId))}
-                                    >
-                                      {user?.name || userId} ×
-                                    </Badge>
-                                  );
-                                })}
+                                {['student', 'faculty', 'dept_admin', 'super_admin'].map(role => (
+                                  <div key={role} className="flex items-center space-x-2">
+                                    <Checkbox 
+                                      id={`role-${role}`}
+                                      checked={selectedRoles.includes(role)}
+                                      onCheckedChange={(checked) => {
+                                        setSelectedRoles(prev => 
+                                          checked 
+                                            ? [...prev, role]
+                                            : prev.filter(r => r !== role)
+                                        );
+                                      }}
+                                    />
+                                    <label htmlFor={`role-${role}`} className="text-sm cursor-pointer capitalize">
+                                      {roleLabels[role] || role}
+                                    </label>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Department Selection */}
+                            {departments.length > 0 && (
+                              <div className="space-y-2">
+                                <Label className="text-sm flex items-center gap-2">
+                                  <Building2 className="w-4 h-4" />
+                                  By Department
+                                </Label>
+                                <div className="flex flex-wrap gap-2">
+                                  {departments.map((dept: Department) => (
+                                    <div key={dept.id} className="flex items-center space-x-2">
+                                      <Checkbox 
+                                        id={`dept-${dept.id}`}
+                                        checked={selectedDepartments.includes(dept.id)}
+                                        onCheckedChange={(checked) => {
+                                          setSelectedDepartments(prev => 
+                                            checked 
+                                              ? [...prev, dept.id]
+                                              : prev.filter(d => d !== dept.id)
+                                          );
+                                        }}
+                                      />
+                                      <label htmlFor={`dept-${dept.id}`} className="text-sm cursor-pointer">
+                                        {dept.name}
+                                      </label>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Course Selection */}
+                            {courses.length > 0 && (
+                              <div className="space-y-2">
+                                <Label className="text-sm flex items-center gap-2">
+                                  <BookOpen className="w-4 h-4" />
+                                  By Course
+                                </Label>
+                                <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+                                  {courses.map((course: Course) => (
+                                    <div key={course.id} className="flex items-center space-x-2">
+                                      <Checkbox 
+                                        id={`course-${course.id}`}
+                                        checked={selectedCourses.includes(course.id)}
+                                        onCheckedChange={(checked) => {
+                                          setSelectedCourses(prev => 
+                                            checked 
+                                              ? [...prev, course.id]
+                                              : prev.filter(c => c !== course.id)
+                                          );
+                                        }}
+                                      />
+                                      <label htmlFor={`course-${course.id}`} className="text-sm cursor-pointer">
+                                        {course.code} - {course.name}
+                                      </label>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Individual User Selection */}
+                            {users.length > 0 && (
+                              <div className="space-y-2">
+                                <Label className="text-sm flex items-center gap-2">
+                                  <User className="w-4 h-4" />
+                                  Specific Users
+                                </Label>
+                                <Select
+                                  value=""
+                                  onValueChange={(value) => {
+                                    if (value && !selectedUsers.includes(value)) {
+                                      setSelectedUsers(prev => [...prev, value]);
+                                    }
+                                  }}
+                                >
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Add individual user..." />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {users
+                                      .filter((u: UserData) => !selectedUsers.includes(u.id))
+                                      .map((user: UserData) => (
+                                        <SelectItem key={user.id} value={user.id}>
+                                          {user.name} ({user.email})
+                                        </SelectItem>
+                                      ))}
+                                  </SelectContent>
+                                </Select>
+                                {selectedUsers.length > 0 && (
+                                  <div className="flex flex-wrap gap-2">
+                                    {selectedUsers.map(userId => {
+                                      const user = users.find((u: UserData) => u.id === userId);
+                                      return (
+                                        <Badge 
+                                          key={userId} 
+                                          variant="secondary"
+                                          className="cursor-pointer hover:bg-destructive/20"
+                                          onClick={() => setSelectedUsers(prev => prev.filter(id => id !== userId))}
+                                        >
+                                          {user?.name || userId} ×
+                                        </Badge>
+                                      );
+                                    })}
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
                         )}
-                      </div>
+                      </>
                     )}
                   </div>
                 </div>
