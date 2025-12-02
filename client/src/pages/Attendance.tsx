@@ -1230,7 +1230,7 @@ export default function Attendance() {
                           >
                             <XCircle className="w-3.5 h-3.5 mr-1.5" />
                             Not Attending
-                            {!isActive && <span className="ml-1 text-[10px] opacity-75">(tap to undo)</span>}
+                            {!isActive && <RefreshCw className="w-3 h-3 ml-1.5" />}
                           </Badge>
                         ) : isActive ? (
                           <Badge className="bg-primary text-white px-3 py-1.5 text-xs animate-pulse">
