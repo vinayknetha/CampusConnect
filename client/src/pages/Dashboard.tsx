@@ -247,6 +247,7 @@ export default function Dashboard() {
     const csvRows = [
       ['Course Attendance Report'],
       [`Course: ${course.courseCode} - ${course.courseName}`],
+      [`Faculty: ${course.facultyName || 'Not Assigned'}`],
       [`Generated: ${new Date().toLocaleDateString()}`],
       [''],
       ['Summary Statistics'],
