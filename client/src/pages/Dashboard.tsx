@@ -540,6 +540,7 @@ export default function Dashboard() {
     ];
 
     const [myAttendanceOpen, setMyAttendanceOpen] = useState(true);
+    const [teachingOverviewOpen, setTeachingOverviewOpen] = useState(true);
 
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
@@ -704,13 +705,22 @@ export default function Dashboard() {
           </Card>
         )}
 
-        {/* Teaching Overview Section */}
-        <div className="space-y-4">
-          <h2 className="text-xl font-semibold flex items-center gap-2">
-            <GraduationCap className="w-5 h-5 text-primary" />
-            Teaching Overview
-          </h2>
-          <div className="grid gap-4 md:grid-cols-4">
+        {/* Teaching Overview Section - Collapsible */}
+        <Collapsible open={teachingOverviewOpen} onOpenChange={setTeachingOverviewOpen}>
+          <CollapsibleTrigger asChild>
+            <button className="w-full flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-pointer" data-testid="toggle-teaching-overview">
+              <h2 className="text-xl font-semibold flex items-center gap-2">
+                <GraduationCap className="w-5 h-5 text-primary" />
+                Teaching Overview
+              </h2>
+              <ChevronDown className={cn(
+                "w-5 h-5 text-muted-foreground transition-transform duration-200",
+                teachingOverviewOpen ? "rotate-0" : "-rotate-90"
+              )} />
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-4 pt-4">
+            <div className="grid gap-4 md:grid-cols-4">
             <Card className="border-l-4 border-l-primary">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">Active Courses</CardTitle>
@@ -828,7 +838,8 @@ export default function Dashboard() {
               </div>
             </CardContent>
           </Card>
-        </div>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
     );
   }
