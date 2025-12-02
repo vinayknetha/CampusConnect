@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Checkbox } from '@/components/ui/checkbox';
 import { 
   Dialog, 
   DialogContent, 
@@ -35,27 +36,60 @@ import {
   Plus, 
   Clock, 
   User,
+  Users,
   Building2,
+  BookOpen,
   Filter,
   Search,
-  Loader2
+  Loader2,
+  Target
 } from 'lucide-react';
 import { format } from 'date-fns';
 
 type Severity = 'info' | 'urgent' | 'emergency' | 'action_required';
+type TargetType = 'all' | 'role' | 'department' | 'course' | 'user';
+
+interface AnnouncementTarget {
+  id: string;
+  announcementId: string;
+  targetType: TargetType;
+  targetRole?: string | null;
+  targetDepartmentId?: string | null;
+  targetCourseId?: string | null;
+  targetUserId?: string | null;
+}
 
 interface Announcement {
   id: string;
   title: string;
   content: string;
   severity: Severity;
-  targetAudience: string;
-  departmentId?: string | null;
   createdBy: string;
+  creatorName?: string;
   isActive: boolean;
   expiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
+  targets: AnnouncementTarget[];
+}
+
+interface Department {
+  id: string;
+  name: string;
+  code: string;
+}
+
+interface Course {
+  id: string;
+  code: string;
+  name: string;
+}
+
+interface UserData {
+  id: string;
+  name: string;
+  email: string;
+  roles: string[];
 }
 
 const severityConfig: Record<Severity, { 
@@ -95,35 +129,97 @@ const severityConfig: Record<Severity, {
   },
 };
 
-async function fetchAnnouncements(): Promise<Announcement[]> {
-  const response = await fetch('/api/announcements');
+const roleLabels: Record<string, string> = {
+  student: 'Students',
+  faculty: 'Faculty',
+  dept_admin: 'Dept Admins',
+  super_admin: 'Super Admins',
+};
+
+async function fetchAnnouncements(userId?: string, userRoles?: string[], userDept?: string): Promise<Announcement[]> {
+  const params = new URLSearchParams();
+  if (userId) params.append('userId', userId);
+  if (userRoles) params.append('userRoles', userRoles.join(','));
+  if (userDept) params.append('userDept', userDept);
+  
+  const url = `/api/announcements${params.toString() ? '?' + params.toString() : ''}`;
+  const response = await fetch(url);
   if (!response.ok) {
     throw new Error('Failed to fetch announcements');
   }
   return response.json();
 }
 
-async function createAnnouncement(data: {
-  title: string;
-  content: string;
-  severity: Severity;
-  targetAudience: string;
-  createdBy: string;
-}): Promise<Announcement> {
-  const response = await fetch('/api/announcements', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!response.ok) {
-    throw new Error('Failed to create announcement');
-  }
+async function fetchDepartments(): Promise<Department[]> {
+  const response = await fetch('/api/departments');
+  if (!response.ok) return [];
   return response.json();
 }
 
-function AnnouncementCard({ announcement }: { announcement: Announcement }) {
+async function fetchCourses(): Promise<Course[]> {
+  const response = await fetch('/api/courses');
+  if (!response.ok) return [];
+  return response.json();
+}
+
+async function fetchUsers(): Promise<UserData[]> {
+  const response = await fetch('/api/users');
+  if (!response.ok) return [];
+  return response.json();
+}
+
+function getTargetDescription(targets: AnnouncementTarget[], departments: Department[], courses: Course[], users: UserData[]): string {
+  if (targets.length === 0 || targets.some(t => t.targetType === 'all')) {
+    return 'Everyone';
+  }
+  
+  const descriptions: string[] = [];
+  
+  for (const target of targets) {
+    switch (target.targetType) {
+      case 'role':
+        if (target.targetRole) {
+          descriptions.push(roleLabels[target.targetRole] || target.targetRole);
+        }
+        break;
+      case 'department':
+        if (target.targetDepartmentId) {
+          const dept = departments.find(d => d.id === target.targetDepartmentId);
+          descriptions.push(dept?.name || 'Department');
+        }
+        break;
+      case 'course':
+        if (target.targetCourseId) {
+          const course = courses.find(c => c.id === target.targetCourseId);
+          descriptions.push(course?.code || 'Course');
+        }
+        break;
+      case 'user':
+        if (target.targetUserId) {
+          const user = users.find(u => u.id === target.targetUserId);
+          descriptions.push(user?.name || 'User');
+        }
+        break;
+    }
+  }
+  
+  return descriptions.length > 0 ? descriptions.join(', ') : 'Everyone';
+}
+
+function AnnouncementCard({ 
+  announcement, 
+  departments, 
+  courses, 
+  users 
+}: { 
+  announcement: Announcement;
+  departments: Department[];
+  courses: Course[];
+  users: UserData[];
+}) {
   const config = severityConfig[announcement.severity as Severity] || severityConfig.info;
   const Icon = config.icon;
+  const targetDesc = getTargetDescription(announcement.targets, departments, courses, users);
 
   return (
     <Card 
@@ -148,11 +244,10 @@ function AnnouncementCard({ announcement }: { announcement: Announcement }) {
               >
                 {config.label}
               </Badge>
-              {announcement.targetAudience !== 'all' && (
-                <Badge variant="secondary" className="text-xs capitalize">
-                  {announcement.targetAudience}
-                </Badge>
-              )}
+              <Badge variant="secondary" className="text-xs flex items-center gap-1">
+                <Target className="w-3 h-3" />
+                {targetDesc}
+              </Badge>
             </div>
             
             <p className="text-sm text-muted-foreground mb-3 line-clamp-2">
@@ -160,6 +255,10 @@ function AnnouncementCard({ announcement }: { announcement: Announcement }) {
             </p>
             
             <div className="flex items-center gap-4 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <User className="w-3 h-3" />
+                {announcement.creatorName || 'Unknown'}
+              </span>
               <span className="flex items-center gap-1">
                 <Clock className="w-3 h-3" />
                 {format(new Date(announcement.createdAt), 'MMM d, yyyy h:mm a')}
@@ -185,26 +284,75 @@ export default function AnnouncementsPage() {
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [newAnnouncement, setNewAnnouncement] = useState({
+  
+  // Form state
+  const [formData, setFormData] = useState({
     title: '',
     content: '',
     severity: 'info' as Severity,
-    targetAudience: 'all',
+  });
+  
+  // Targeting state
+  const [targetAll, setTargetAll] = useState(true);
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
+  const [selectedCourses, setSelectedCourses] = useState<string[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+
+  const canCreate = currentRole === 'super_admin' || currentRole === 'dept_admin' || currentRole === 'faculty';
+
+  // Fetch announcements scoped to user
+  const { data: announcements = [], isLoading, error } = useQuery({
+    queryKey: ['announcements', currentUser?.id, currentUser?.roles, currentUser?.dept],
+    queryFn: () => fetchAnnouncements(currentUser?.id, currentUser?.roles, currentUser?.dept),
   });
 
-  const canCreate = currentRole === 'super_admin' || currentRole === 'dept_admin';
+  // Fetch departments, courses, and users for targeting
+  const { data: departments = [] } = useQuery({
+    queryKey: ['departments'],
+    queryFn: fetchDepartments,
+  });
 
-  const { data: announcements = [], isLoading, error } = useQuery({
-    queryKey: ['announcements'],
-    queryFn: fetchAnnouncements,
+  const { data: courses = [] } = useQuery({
+    queryKey: ['courses'],
+    queryFn: fetchCourses,
+  });
+
+  const { data: users = [] } = useQuery({
+    queryKey: ['users'],
+    queryFn: fetchUsers,
   });
 
   const createMutation = useMutation({
-    mutationFn: createAnnouncement,
+    mutationFn: async (data: {
+      announcement: {
+        title: string;
+        content: string;
+        severity: Severity;
+        createdBy: string;
+      };
+      targets: {
+        targetType: TargetType;
+        targetRole?: string | null;
+        targetDepartmentId?: string | null;
+        targetCourseId?: string | null;
+        targetUserId?: string | null;
+      }[];
+    }) => {
+      const response = await fetch('/api/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        throw new Error('Failed to create announcement');
+      }
+      return response.json();
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['announcements'] });
       setIsDialogOpen(false);
-      setNewAnnouncement({ title: '', content: '', severity: 'info', targetAudience: 'all' });
+      resetForm();
       toast({
         title: "Announcement Published",
         description: "Your announcement has been published successfully.",
@@ -219,8 +367,17 @@ export default function AnnouncementsPage() {
     },
   });
 
+  const resetForm = () => {
+    setFormData({ title: '', content: '', severity: 'info' });
+    setTargetAll(true);
+    setSelectedRoles([]);
+    setSelectedDepartments([]);
+    setSelectedCourses([]);
+    setSelectedUsers([]);
+  };
+
   const handleSubmit = () => {
-    if (!newAnnouncement.title || !newAnnouncement.content) {
+    if (!formData.title || !formData.content) {
       toast({
         title: "Validation Error",
         description: "Please fill in both title and content.",
@@ -229,9 +386,50 @@ export default function AnnouncementsPage() {
       return;
     }
 
+    // Build targets array
+    const targets: {
+      targetType: TargetType;
+      targetRole?: string | null;
+      targetDepartmentId?: string | null;
+      targetCourseId?: string | null;
+      targetUserId?: string | null;
+    }[] = [];
+
+    if (targetAll) {
+      targets.push({ targetType: 'all' });
+    } else {
+      // Add role targets
+      selectedRoles.forEach(role => {
+        targets.push({ targetType: 'role', targetRole: role });
+      });
+      
+      // Add department targets
+      selectedDepartments.forEach(deptId => {
+        targets.push({ targetType: 'department', targetDepartmentId: deptId });
+      });
+      
+      // Add course targets
+      selectedCourses.forEach(courseId => {
+        targets.push({ targetType: 'course', targetCourseId: courseId });
+      });
+      
+      // Add user targets
+      selectedUsers.forEach(userId => {
+        targets.push({ targetType: 'user', targetUserId: userId });
+      });
+      
+      // If no specific targets, default to all
+      if (targets.length === 0) {
+        targets.push({ targetType: 'all' });
+      }
+    }
+
     createMutation.mutate({
-      ...newAnnouncement,
-      createdBy: currentUser?.id || 'system',
+      announcement: {
+        ...formData,
+        createdBy: currentUser?.id || 'system',
+      },
+      targets,
     });
   };
 
@@ -302,14 +500,17 @@ export default function AnnouncementsPage() {
           </div>
 
           {canCreate && (
-            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <Dialog open={isDialogOpen} onOpenChange={(open) => {
+              setIsDialogOpen(open);
+              if (!open) resetForm();
+            }}>
               <DialogTrigger asChild>
                 <Button data-testid="create-announcement-btn">
                   <Plus className="w-4 h-4 mr-2" />
                   New Announcement
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-[500px]">
+              <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>Create Announcement</DialogTitle>
                 </DialogHeader>
@@ -319,8 +520,8 @@ export default function AnnouncementsPage() {
                     <Input
                       id="title"
                       placeholder="Enter announcement title"
-                      value={newAnnouncement.title}
-                      onChange={(e) => setNewAnnouncement(prev => ({ ...prev, title: e.target.value }))}
+                      value={formData.title}
+                      onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
                       data-testid="input-announcement-title"
                     />
                   </div>
@@ -331,48 +532,186 @@ export default function AnnouncementsPage() {
                       id="content"
                       placeholder="Enter announcement content..."
                       rows={4}
-                      value={newAnnouncement.content}
-                      onChange={(e) => setNewAnnouncement(prev => ({ ...prev, content: e.target.value }))}
+                      value={formData.content}
+                      onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
                       data-testid="input-announcement-content"
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label>Severity</Label>
-                      <Select 
-                        value={newAnnouncement.severity}
-                        onValueChange={(value) => setNewAnnouncement(prev => ({ ...prev, severity: value as Severity }))}
-                      >
-                        <SelectTrigger data-testid="select-severity">
-                          <SelectValue placeholder="Select severity" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="info">Information</SelectItem>
-                          <SelectItem value="urgent">Urgent</SelectItem>
-                          <SelectItem value="emergency">Emergency</SelectItem>
-                          <SelectItem value="action_required">Action Required</SelectItem>
-                        </SelectContent>
-                      </Select>
+                  <div className="space-y-2">
+                    <Label>Severity</Label>
+                    <Select 
+                      value={formData.severity}
+                      onValueChange={(value) => setFormData(prev => ({ ...prev, severity: value as Severity }))}
+                    >
+                      <SelectTrigger data-testid="select-severity">
+                        <SelectValue placeholder="Select severity" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="info">Information</SelectItem>
+                        <SelectItem value="urgent">Urgent</SelectItem>
+                        <SelectItem value="emergency">Emergency</SelectItem>
+                        <SelectItem value="action_required">Action Required</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-3 border-t pt-4">
+                    <Label className="flex items-center gap-2">
+                      <Target className="w-4 h-4" />
+                      Target Audience
+                    </Label>
+                    
+                    <div className="flex items-center space-x-2">
+                      <Checkbox 
+                        id="target-all"
+                        checked={targetAll}
+                        onCheckedChange={(checked) => setTargetAll(checked === true)}
+                      />
+                      <label htmlFor="target-all" className="text-sm font-medium cursor-pointer">
+                        Send to Everyone
+                      </label>
                     </div>
 
-                    <div className="space-y-2">
-                      <Label>Target Audience</Label>
-                      <Select 
-                        value={newAnnouncement.targetAudience}
-                        onValueChange={(value) => setNewAnnouncement(prev => ({ ...prev, targetAudience: value }))}
-                      >
-                        <SelectTrigger data-testid="select-audience">
-                          <SelectValue placeholder="Select audience" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Everyone</SelectItem>
-                          <SelectItem value="students">Students Only</SelectItem>
-                          <SelectItem value="faculty">Faculty Only</SelectItem>
-                          <SelectItem value="dept_admin">Department Admins</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {!targetAll && (
+                      <div className="space-y-4 pl-6 border-l-2 border-muted">
+                        {/* Role Selection */}
+                        <div className="space-y-2">
+                          <Label className="text-sm flex items-center gap-2">
+                            <Users className="w-4 h-4" />
+                            By Role
+                          </Label>
+                          <div className="flex flex-wrap gap-2">
+                            {['student', 'faculty', 'dept_admin', 'super_admin'].map(role => (
+                              <div key={role} className="flex items-center space-x-2">
+                                <Checkbox 
+                                  id={`role-${role}`}
+                                  checked={selectedRoles.includes(role)}
+                                  onCheckedChange={(checked) => {
+                                    setSelectedRoles(prev => 
+                                      checked 
+                                        ? [...prev, role]
+                                        : prev.filter(r => r !== role)
+                                    );
+                                  }}
+                                />
+                                <label htmlFor={`role-${role}`} className="text-sm cursor-pointer capitalize">
+                                  {roleLabels[role] || role}
+                                </label>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Department Selection */}
+                        {departments.length > 0 && (
+                          <div className="space-y-2">
+                            <Label className="text-sm flex items-center gap-2">
+                              <Building2 className="w-4 h-4" />
+                              By Department
+                            </Label>
+                            <div className="flex flex-wrap gap-2">
+                              {departments.map((dept: Department) => (
+                                <div key={dept.id} className="flex items-center space-x-2">
+                                  <Checkbox 
+                                    id={`dept-${dept.id}`}
+                                    checked={selectedDepartments.includes(dept.id)}
+                                    onCheckedChange={(checked) => {
+                                      setSelectedDepartments(prev => 
+                                        checked 
+                                          ? [...prev, dept.id]
+                                          : prev.filter(d => d !== dept.id)
+                                      );
+                                    }}
+                                  />
+                                  <label htmlFor={`dept-${dept.id}`} className="text-sm cursor-pointer">
+                                    {dept.name}
+                                  </label>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Course Selection */}
+                        {courses.length > 0 && (
+                          <div className="space-y-2">
+                            <Label className="text-sm flex items-center gap-2">
+                              <BookOpen className="w-4 h-4" />
+                              By Course
+                            </Label>
+                            <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+                              {courses.map((course: Course) => (
+                                <div key={course.id} className="flex items-center space-x-2">
+                                  <Checkbox 
+                                    id={`course-${course.id}`}
+                                    checked={selectedCourses.includes(course.id)}
+                                    onCheckedChange={(checked) => {
+                                      setSelectedCourses(prev => 
+                                        checked 
+                                          ? [...prev, course.id]
+                                          : prev.filter(c => c !== course.id)
+                                      );
+                                    }}
+                                  />
+                                  <label htmlFor={`course-${course.id}`} className="text-sm cursor-pointer">
+                                    {course.code} - {course.name}
+                                  </label>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Individual User Selection */}
+                        {users.length > 0 && (
+                          <div className="space-y-2">
+                            <Label className="text-sm flex items-center gap-2">
+                              <User className="w-4 h-4" />
+                              Specific Users
+                            </Label>
+                            <Select
+                              value=""
+                              onValueChange={(value) => {
+                                if (value && !selectedUsers.includes(value)) {
+                                  setSelectedUsers(prev => [...prev, value]);
+                                }
+                              }}
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder="Add individual user..." />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {users
+                                  .filter((u: UserData) => !selectedUsers.includes(u.id))
+                                  .map((user: UserData) => (
+                                    <SelectItem key={user.id} value={user.id}>
+                                      {user.name} ({user.email})
+                                    </SelectItem>
+                                  ))}
+                              </SelectContent>
+                            </Select>
+                            {selectedUsers.length > 0 && (
+                              <div className="flex flex-wrap gap-2">
+                                {selectedUsers.map(userId => {
+                                  const user = users.find((u: UserData) => u.id === userId);
+                                  return (
+                                    <Badge 
+                                      key={userId} 
+                                      variant="secondary"
+                                      className="cursor-pointer hover:bg-destructive/20"
+                                      onClick={() => setSelectedUsers(prev => prev.filter(id => id !== userId))}
+                                    >
+                                      {user?.name || userId} ×
+                                    </Badge>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <DialogFooter>
@@ -446,7 +785,13 @@ export default function AnnouncementsPage() {
           ) : (
             <div className="space-y-3">
               {filteredAnnouncements.map((announcement: Announcement) => (
-                <AnnouncementCard key={announcement.id} announcement={announcement} />
+                <AnnouncementCard 
+                  key={announcement.id} 
+                  announcement={announcement}
+                  departments={departments}
+                  courses={courses}
+                  users={users}
+                />
               ))}
             </div>
           )}

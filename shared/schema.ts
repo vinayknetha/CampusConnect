@@ -160,8 +160,6 @@ export const announcements = pgTable("announcements", {
   title: text("title").notNull(),
   content: text("content").notNull(),
   severity: text("severity").notNull(), // 'info', 'urgent', 'emergency', 'action_required'
-  targetAudience: text("target_audience").notNull().default('all'), // 'all', 'students', 'faculty', 'dept_admin', specific department
-  departmentId: varchar("department_id").references(() => departments.id),
   createdBy: varchar("created_by").references(() => users.id).notNull(),
   isActive: boolean("is_active").notNull().default(true),
   expiresAt: timestamp("expires_at"),
@@ -177,6 +175,24 @@ export const insertAnnouncementSchema = createInsertSchema(announcements).omit({
 
 export type InsertAnnouncement = z.infer<typeof insertAnnouncementSchema>;
 export type Announcement = typeof announcements.$inferSelect;
+
+// Announcement Targets Table for flexible targeting
+export const announcementTargets = pgTable("announcement_targets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  announcementId: varchar("announcement_id").references(() => announcements.id, { onDelete: 'cascade' }).notNull(),
+  targetType: text("target_type").notNull(), // 'all', 'role', 'department', 'course', 'user'
+  targetRole: text("target_role"), // 'student', 'faculty', 'dept_admin', 'super_admin'
+  targetDepartmentId: varchar("target_department_id").references(() => departments.id, { onDelete: 'cascade' }),
+  targetCourseId: varchar("target_course_id").references(() => courses.id, { onDelete: 'cascade' }),
+  targetUserId: varchar("target_user_id").references(() => users.id, { onDelete: 'cascade' }),
+});
+
+export const insertAnnouncementTargetSchema = createInsertSchema(announcementTargets).omit({
+  id: true,
+});
+
+export type InsertAnnouncementTarget = z.infer<typeof insertAnnouncementTargetSchema>;
+export type AnnouncementTarget = typeof announcementTargets.$inferSelect;
 
 // Sessions Table for Authentication
 export const sessions = pgTable("sessions", {

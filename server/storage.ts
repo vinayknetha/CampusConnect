@@ -1,7 +1,8 @@
 import { drizzle } from 'drizzle-orm/neon-serverless';
-import { Pool } from '@neondatabase/serverless';
-import { eq, and, or, desc, sql } from 'drizzle-orm';
+import { Pool, neonConfig } from '@neondatabase/serverless';
+import { eq, and, or, desc, sql, inArray } from 'drizzle-orm';
 import * as schema from '@shared/schema';
+import ws from 'ws';
 import type {
   InsertUser, User,
   InsertDepartment, Department,
@@ -11,10 +12,24 @@ import type {
   InsertEmergencyAlert, EmergencyAlert,
   InsertNotification, Notification,
   InsertAnnouncement, Announcement,
+  InsertAnnouncementTarget, AnnouncementTarget,
 } from '@shared/schema';
+
+// Configure WebSocket for Neon serverless in Node.js environment
+neonConfig.webSocketConstructor = ws;
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL! });
 const db = drizzle(pool, { schema });
+
+export interface AnnouncementWithTargets extends Announcement {
+  targets: AnnouncementTarget[];
+  creatorName?: string;
+}
+
+export interface CreateAnnouncementInput {
+  announcement: InsertAnnouncement;
+  targets: Omit<InsertAnnouncementTarget, 'announcementId'>[];
+}
 
 export interface IStorage {
   // Users
@@ -61,11 +76,12 @@ export interface IStorage {
   createNotification(notification: InsertNotification): Promise<Notification>;
   markNotificationRead(id: string): Promise<Notification | undefined>;
 
-  // Announcements
-  getAllAnnouncements(): Promise<Announcement[]>;
-  getActiveAnnouncements(): Promise<Announcement[]>;
-  getAnnouncementsBySeverity(severity: string): Promise<Announcement[]>;
-  createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement>;
+  // Announcements with Targeting
+  getAllAnnouncements(): Promise<AnnouncementWithTargets[]>;
+  getActiveAnnouncements(): Promise<AnnouncementWithTargets[]>;
+  getAnnouncementsForUser(userId: string, userRoles: string[], userDept?: string): Promise<AnnouncementWithTargets[]>;
+  getAnnouncementsBySeverity(severity: string): Promise<AnnouncementWithTargets[]>;
+  createAnnouncementWithTargets(input: CreateAnnouncementInput): Promise<AnnouncementWithTargets>;
   updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement | undefined>;
   deleteAnnouncement(id: string): Promise<boolean>;
 }
@@ -267,24 +283,124 @@ export class DbStorage implements IStorage {
     return result[0];
   }
 
-  // Announcements
-  async getAllAnnouncements(): Promise<Announcement[]> {
-    return await db
+  // Announcements with Targeting
+  private async enrichAnnouncementsWithTargets(announcements: Announcement[]): Promise<AnnouncementWithTargets[]> {
+    if (announcements.length === 0) return [];
+    
+    const announcementIds = announcements.map(a => a.id);
+    const targets = await db
+      .select()
+      .from(schema.announcementTargets)
+      .where(inArray(schema.announcementTargets.announcementId, announcementIds));
+    
+    const creatorIds = [...new Set(announcements.map(a => a.createdBy))];
+    const creators = await db
+      .select({ id: schema.users.id, name: schema.users.name })
+      .from(schema.users)
+      .where(inArray(schema.users.id, creatorIds));
+    const creatorMap = new Map(creators.map(c => [c.id, c.name]));
+    
+    const targetsByAnnouncement = new Map<string, AnnouncementTarget[]>();
+    for (const target of targets) {
+      const existing = targetsByAnnouncement.get(target.announcementId) || [];
+      existing.push(target);
+      targetsByAnnouncement.set(target.announcementId, existing);
+    }
+    
+    return announcements.map(a => ({
+      ...a,
+      targets: targetsByAnnouncement.get(a.id) || [],
+      creatorName: creatorMap.get(a.createdBy) || 'Unknown',
+    }));
+  }
+
+  async getAllAnnouncements(): Promise<AnnouncementWithTargets[]> {
+    const announcements = await db
       .select()
       .from(schema.announcements)
       .orderBy(desc(schema.announcements.createdAt));
+    return this.enrichAnnouncementsWithTargets(announcements);
   }
 
-  async getActiveAnnouncements(): Promise<Announcement[]> {
-    return await db
+  async getActiveAnnouncements(): Promise<AnnouncementWithTargets[]> {
+    const announcements = await db
       .select()
       .from(schema.announcements)
       .where(eq(schema.announcements.isActive, true))
       .orderBy(desc(schema.announcements.createdAt));
+    return this.enrichAnnouncementsWithTargets(announcements);
   }
 
-  async getAnnouncementsBySeverity(severity: string): Promise<Announcement[]> {
-    return await db
+  async getAnnouncementsForUser(userId: string, userRoles: string[], userDept?: string): Promise<AnnouncementWithTargets[]> {
+    // Get user's enrolled courses
+    const enrollments = await db
+      .select({ courseId: schema.courseEnrollments.courseId })
+      .from(schema.courseEnrollments)
+      .where(eq(schema.courseEnrollments.studentId, userId));
+    const enrolledCourseIds = enrollments.map(e => e.courseId);
+    
+    // Get courses taught by this user (if faculty)
+    const taughtCourses = await db
+      .select({ id: schema.courses.id })
+      .from(schema.courses)
+      .where(eq(schema.courses.facultyId, userId));
+    const taughtCourseIds = taughtCourses.map(c => c.id);
+    
+    const allCourseIds = [...new Set([...enrolledCourseIds, ...taughtCourseIds])];
+    
+    // Get all active announcements
+    const allAnnouncements = await db
+      .select()
+      .from(schema.announcements)
+      .where(eq(schema.announcements.isActive, true))
+      .orderBy(desc(schema.announcements.createdAt));
+    
+    if (allAnnouncements.length === 0) return [];
+    
+    const announcementIds = allAnnouncements.map(a => a.id);
+    const allTargets = await db
+      .select()
+      .from(schema.announcementTargets)
+      .where(inArray(schema.announcementTargets.announcementId, announcementIds));
+    
+    // Group targets by announcement
+    const targetsByAnnouncement = new Map<string, AnnouncementTarget[]>();
+    for (const target of allTargets) {
+      const existing = targetsByAnnouncement.get(target.announcementId) || [];
+      existing.push(target);
+      targetsByAnnouncement.set(target.announcementId, existing);
+    }
+    
+    // Filter announcements user can see
+    const visibleAnnouncements = allAnnouncements.filter(announcement => {
+      const targets = targetsByAnnouncement.get(announcement.id) || [];
+      
+      // If no targets, assume it's for everyone (backwards compatibility)
+      if (targets.length === 0) return true;
+      
+      return targets.some(target => {
+        switch (target.targetType) {
+          case 'all':
+            return true;
+          case 'role':
+            return target.targetRole && userRoles.includes(target.targetRole);
+          case 'department':
+            return target.targetDepartmentId && userDept === target.targetDepartmentId;
+          case 'course':
+            return target.targetCourseId && allCourseIds.includes(target.targetCourseId);
+          case 'user':
+            return target.targetUserId === userId;
+          default:
+            return false;
+        }
+      });
+    });
+    
+    return this.enrichAnnouncementsWithTargets(visibleAnnouncements);
+  }
+
+  async getAnnouncementsBySeverity(severity: string): Promise<AnnouncementWithTargets[]> {
+    const announcements = await db
       .select()
       .from(schema.announcements)
       .where(
@@ -294,11 +410,32 @@ export class DbStorage implements IStorage {
         )
       )
       .orderBy(desc(schema.announcements.createdAt));
+    return this.enrichAnnouncementsWithTargets(announcements);
   }
 
-  async createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement> {
-    const result = await db.insert(schema.announcements).values(announcement).returning();
-    return result[0];
+  async createAnnouncementWithTargets(input: CreateAnnouncementInput): Promise<AnnouncementWithTargets> {
+    // Create the announcement
+    const [announcement] = await db.insert(schema.announcements).values(input.announcement).returning();
+    
+    // Create targets
+    const targets: AnnouncementTarget[] = [];
+    if (input.targets.length > 0) {
+      const targetValues = input.targets.map(t => ({
+        ...t,
+        announcementId: announcement.id,
+      }));
+      const insertedTargets = await db.insert(schema.announcementTargets).values(targetValues).returning();
+      targets.push(...insertedTargets);
+    }
+    
+    // Get creator name
+    const creator = await this.getUser(announcement.createdBy);
+    
+    return {
+      ...announcement,
+      targets,
+      creatorName: creator?.name || 'Unknown',
+    };
   }
 
   async updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement | undefined> {

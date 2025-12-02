@@ -4,16 +4,48 @@ import { storage } from "./storage";
 import { insertAnnouncementSchema } from "@shared/schema";
 import { z } from "zod";
 
+const ALLOWED_ANNOUNCEMENT_ROLES = ['super_admin', 'dept_admin', 'faculty'];
+
+const createAnnouncementInputSchema = z.object({
+  announcement: z.object({
+    title: z.string().min(1),
+    content: z.string().min(1),
+    severity: z.enum(['info', 'urgent', 'emergency', 'action_required']),
+    createdBy: z.string(),
+    isActive: z.boolean().optional(),
+    expiresAt: z.string().nullable().optional(),
+  }),
+  targets: z.array(z.object({
+    targetType: z.enum(['all', 'role', 'department', 'course', 'user']),
+    targetRole: z.string().nullable().optional(),
+    targetDepartmentId: z.string().nullable().optional(),
+    targetCourseId: z.string().nullable().optional(),
+    targetUserId: z.string().nullable().optional(),
+  })),
+});
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   // Announcements API Routes
   
-  // Get all announcements (active only by default)
+  // Get announcements (scoped to user or all for admins)
   app.get("/api/announcements", async (req, res) => {
     try {
-      const { severity, all } = req.query;
+      const { severity, all, userId, userRoles, userDept } = req.query;
+      
+      // If requesting for a specific user, filter by their permissions
+      if (userId && userRoles) {
+        const roles = typeof userRoles === 'string' ? userRoles.split(',') : [];
+        const dept = typeof userDept === 'string' ? userDept : undefined;
+        const announcements = await storage.getAnnouncementsForUser(
+          userId as string, 
+          roles,
+          dept
+        );
+        return res.json(announcements);
+      }
       
       if (severity && typeof severity === 'string') {
         const announcements = await storage.getAnnouncementsBySeverity(severity);
@@ -33,11 +65,25 @@ export async function registerRoutes(
     }
   });
 
-  // Create a new announcement
+  // Create a new announcement with targets
   app.post("/api/announcements", async (req, res) => {
     try {
-      const validatedData = insertAnnouncementSchema.parse(req.body);
-      const announcement = await storage.createAnnouncement(validatedData);
+      const validatedData = createAnnouncementInputSchema.parse(req.body);
+      
+      // If no targets specified, default to 'all'
+      const targets = validatedData.targets.length > 0 
+        ? validatedData.targets 
+        : [{ targetType: 'all' as const }];
+      
+      const announcement = await storage.createAnnouncementWithTargets({
+        announcement: {
+          ...validatedData.announcement,
+          expiresAt: validatedData.announcement.expiresAt 
+            ? new Date(validatedData.announcement.expiresAt) 
+            : null,
+        },
+        targets,
+      });
       res.status(201).json(announcement);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -86,6 +132,11 @@ export async function registerRoutes(
   // Users API Routes
   app.get("/api/users", async (req, res) => {
     try {
+      const { role } = req.query;
+      if (role && typeof role === 'string') {
+        const users = await storage.getUsersByRole(role);
+        return res.json(users);
+      }
       const users = await storage.getAllUsers();
       res.json(users);
     } catch (error) {
