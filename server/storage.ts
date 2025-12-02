@@ -18,6 +18,9 @@ import type {
   InsertSurveyQuestion, SurveyQuestion,
   InsertSurveyResponse, SurveyResponse,
   InsertSurveyAnswer, SurveyAnswer,
+  InsertSystemSetting, SystemSetting,
+  InsertHoliday, Holiday,
+  InsertBuilding, Building,
 } from '@shared/schema';
 
 // Configure WebSocket for Neon serverless in Node.js environment
@@ -146,6 +149,28 @@ export interface IStorage {
   getSurveyResponses(surveyId: string): Promise<SurveyResponseWithAnswers[]>;
   getUserSurveyResponse(surveyId: string, userId: string): Promise<SurveyResponse | undefined>;
   submitSurveyResponse(response: InsertSurveyResponse, answers: InsertSurveyAnswer[]): Promise<SurveyResponse>;
+
+  // System Settings
+  getAllSettings(): Promise<SystemSetting[]>;
+  getSetting(key: string): Promise<SystemSetting | undefined>;
+  setSetting(key: string, value: string, updatedBy?: string): Promise<SystemSetting>;
+  deleteSetting(key: string): Promise<boolean>;
+
+  // Holidays
+  getAllHolidays(): Promise<Holiday[]>;
+  getHolidaysByYear(year: number): Promise<Holiday[]>;
+  createHoliday(holiday: InsertHoliday): Promise<Holiday>;
+  updateHoliday(id: string, updates: Partial<InsertHoliday>): Promise<Holiday | undefined>;
+  deleteHoliday(id: string): Promise<boolean>;
+  isHoliday(date: Date): Promise<boolean>;
+
+  // Buildings
+  getAllBuildings(): Promise<Building[]>;
+  getActiveBuildings(): Promise<Building[]>;
+  getBuilding(id: string): Promise<Building | undefined>;
+  createBuilding(building: InsertBuilding): Promise<Building>;
+  updateBuilding(id: string, updates: Partial<InsertBuilding>): Promise<Building | undefined>;
+  deleteBuilding(id: string): Promise<boolean>;
 }
 
 export class DbStorage implements IStorage {
@@ -875,6 +900,150 @@ export class DbStorage implements IStorage {
     }
     
     return newResponse;
+  }
+
+  // System Settings
+  async getAllSettings(): Promise<SystemSetting[]> {
+    return await db.select().from(schema.systemSettings);
+  }
+
+  async getSetting(key: string): Promise<SystemSetting | undefined> {
+    const result = await db
+      .select()
+      .from(schema.systemSettings)
+      .where(eq(schema.systemSettings.key, key))
+      .limit(1);
+    return result[0];
+  }
+
+  async setSetting(key: string, value: string, updatedBy?: string): Promise<SystemSetting> {
+    const existing = await this.getSetting(key);
+    if (existing) {
+      const [updated] = await db
+        .update(schema.systemSettings)
+        .set({ value, updatedAt: new Date(), updatedBy })
+        .where(eq(schema.systemSettings.key, key))
+        .returning();
+      return updated;
+    }
+    const [created] = await db
+      .insert(schema.systemSettings)
+      .values({ key, value, updatedBy })
+      .returning();
+    return created;
+  }
+
+  async deleteSetting(key: string): Promise<boolean> {
+    const result = await db
+      .delete(schema.systemSettings)
+      .where(eq(schema.systemSettings.key, key))
+      .returning();
+    return result.length > 0;
+  }
+
+  // Holidays
+  async getAllHolidays(): Promise<Holiday[]> {
+    return await db.select().from(schema.holidays).orderBy(schema.holidays.date);
+  }
+
+  async getHolidaysByYear(year: number): Promise<Holiday[]> {
+    const startDate = new Date(year, 0, 1);
+    const endDate = new Date(year + 1, 0, 1);
+    return await db
+      .select()
+      .from(schema.holidays)
+      .where(
+        and(
+          sql`${schema.holidays.date} >= ${startDate}`,
+          sql`${schema.holidays.date} < ${endDate}`
+        )
+      )
+      .orderBy(schema.holidays.date);
+  }
+
+  async createHoliday(holiday: InsertHoliday): Promise<Holiday> {
+    const [created] = await db.insert(schema.holidays).values(holiday).returning();
+    return created;
+  }
+
+  async updateHoliday(id: string, updates: Partial<InsertHoliday>): Promise<Holiday | undefined> {
+    const [updated] = await db
+      .update(schema.holidays)
+      .set(updates)
+      .where(eq(schema.holidays.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteHoliday(id: string): Promise<boolean> {
+    const result = await db
+      .delete(schema.holidays)
+      .where(eq(schema.holidays.id, id))
+      .returning();
+    return result.length > 0;
+  }
+
+  async isHoliday(date: Date): Promise<boolean> {
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+    
+    const result = await db
+      .select()
+      .from(schema.holidays)
+      .where(
+        and(
+          sql`${schema.holidays.date} >= ${startOfDay}`,
+          sql`${schema.holidays.date} <= ${endOfDay}`
+        )
+      )
+      .limit(1);
+    return result.length > 0;
+  }
+
+  // Buildings
+  async getAllBuildings(): Promise<Building[]> {
+    return await db.select().from(schema.buildings).orderBy(schema.buildings.name);
+  }
+
+  async getActiveBuildings(): Promise<Building[]> {
+    return await db
+      .select()
+      .from(schema.buildings)
+      .where(eq(schema.buildings.isActive, true))
+      .orderBy(schema.buildings.name);
+  }
+
+  async getBuilding(id: string): Promise<Building | undefined> {
+    const result = await db
+      .select()
+      .from(schema.buildings)
+      .where(eq(schema.buildings.id, id))
+      .limit(1);
+    return result[0];
+  }
+
+  async createBuilding(building: InsertBuilding): Promise<Building> {
+    const [created] = await db.insert(schema.buildings).values(building).returning();
+    return created;
+  }
+
+  async updateBuilding(id: string, updates: Partial<InsertBuilding>): Promise<Building | undefined> {
+    const [updated] = await db
+      .update(schema.buildings)
+      .set(updates)
+      .where(eq(schema.buildings.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteBuilding(id: string): Promise<boolean> {
+    const result = await db
+      .delete(schema.buildings)
+      .where(eq(schema.buildings.id, id))
+      .returning();
+    return result.length > 0;
   }
 }
 
