@@ -863,7 +863,7 @@ export default function Attendance() {
       <div className="space-y-6 animate-in fade-in duration-500">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
-            <h1 className="text-3xl font-heading font-bold text-foreground">Attendance</h1>
+            <h1 className="text-3xl font-heading font-bold text-foreground">My Attendance</h1>
             <p className="text-muted-foreground">
               Scan QR code to mark your attendance for today's classes
             </p>
