@@ -1062,6 +1062,45 @@ export default function Attendance() {
           </motion.div>
         )}
 
+        {/* Attendance Statistics - At Top */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <Card className="bg-card border-2">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-foreground">{displayCourses.length}</div>
+              <div className="text-sm text-muted-foreground">Today's Classes</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-900/50">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-green-700 dark:text-green-400">
+                {studentTodayAttendance.filter(r => 
+                  displayCourses.some(c => c.id === r.courseId) && 
+                  (r.status === 'present' || r.status === 'late')
+                ).length}
+              </div>
+              <div className="text-sm text-green-600 dark:text-green-500">Present</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-amber-50 dark:bg-amber-900/20 border-2 border-amber-200 dark:border-amber-900/50">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-amber-700 dark:text-amber-400">
+                {displayCourses.length - studentTodayAttendance.filter(r => 
+                  displayCourses.some(c => c.id === r.courseId)
+                ).length}
+              </div>
+              <div className="text-sm text-amber-600 dark:text-amber-500">Pending</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-primary/5 border-2 border-primary/20">
+            <CardContent className="p-4 text-center">
+              <div className="text-3xl font-bold text-primary">
+                {myActiveSessionsCount}
+              </div>
+              <div className="text-sm text-primary/80">Active Sessions</div>
+            </CardContent>
+          </Card>
+        </div>
+
         {/* QR Scanner Modal */}
         {scannerActive && (
           <Card className="border-2 border-primary">
@@ -1241,40 +1280,6 @@ export default function Attendance() {
             </div>
           </CardContent>
         </Card>
-
-        {/* Attendance Statistics */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Card className="bg-card">
-            <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-foreground">{displayCourses.length}</div>
-              <div className="text-sm text-muted-foreground">Today's Classes</div>
-            </CardContent>
-          </Card>
-          <Card className="bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-900/50">
-            <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-green-700 dark:text-green-400">
-                {studentTodayAttendance.filter(r => r.status === 'present' || r.status === 'late').length}
-              </div>
-              <div className="text-sm text-green-600 dark:text-green-500">Present</div>
-            </CardContent>
-          </Card>
-          <Card className="bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900/50">
-            <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-amber-700 dark:text-amber-400">
-                {displayCourses.length - studentTodayAttendance.length}
-              </div>
-              <div className="text-sm text-amber-600 dark:text-amber-500">Pending</div>
-            </CardContent>
-          </Card>
-          <Card className="bg-primary/5 border-primary/20">
-            <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-primary">
-                {myActiveSessionsCount}
-              </div>
-              <div className="text-sm text-primary/80">Active Sessions</div>
-            </CardContent>
-          </Card>
-        </div>
 
         {/* Attendance History Section - Grouped by Course */}
         {pastAttendance.length > 0 && (
