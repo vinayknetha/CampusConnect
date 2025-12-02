@@ -687,23 +687,31 @@ export async function registerRoutes(
         return res.status(403).json({ error: "You are not enrolled in this course" });
       }
       
-      // Check if student already marked attendance today
-      const today = new Date();
-      const alreadyMarked = await storage.hasStudentMarkedAttendance(session.courseId, studentId, today);
-      if (alreadyMarked) {
-        return res.status(409).json({ error: "Your attendance has already been marked for today" });
+      // Check if student already marked attendance for this specific session
+      const alreadyMarkedForSession = await storage.hasStudentMarkedAttendanceForSession(session.courseId, studentId, session.id);
+      if (alreadyMarkedForSession) {
+        return res.status(409).json({ error: "Your attendance has already been marked for this session" });
       }
       
-      // Mark attendance
+      // Format session times for storage
+      const sessionStart = new Date(session.startsAt);
+      const sessionStartTime = sessionStart.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+      // Default session end time to 1.5 hours after start (typical class duration)
+      const sessionEndTime = new Date(sessionStart.getTime() + 90 * 60 * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+      
+      // Mark attendance with session information
       const record = await storage.markAttendance({
         courseId: session.courseId,
         studentId,
+        sessionId: session.id,
         status: 'present',
         method: 'qr_scan',
         markedBy: studentId,
         location: location || null,
         geoVerified: geoVerified || false,
         notes: `QR attendance via session ${session.id}`,
+        sessionStartTime,
+        sessionEndTime,
         createdBy: studentId,
         modifiedBy: studentId,
       });
