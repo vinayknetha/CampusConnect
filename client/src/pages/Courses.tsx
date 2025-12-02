@@ -1,0 +1,694 @@
+import { useState, useMemo } from 'react';
+import { useStore } from '@/lib/store';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogHeader, 
+  DialogTitle, 
+  DialogTrigger,
+  DialogFooter,
+  DialogClose
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import { 
+  BookOpen, 
+  Plus, 
+  Clock, 
+  User,
+  Users,
+  Building2,
+  MapPin,
+  Calendar,
+  Search,
+  Loader2,
+  Edit,
+  Trash2,
+  GraduationCap,
+  AlertCircle
+} from 'lucide-react';
+
+interface Course {
+  id: string;
+  code: string;
+  name: string;
+  facultyId: string;
+  departmentId?: string | null;
+  schedule?: string | null;
+  room?: string | null;
+  building?: string | null;
+  semester?: string | null;
+  maxStudents?: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface User {
+  id: string;
+  name: string;
+  email: string;
+  roles: string[];
+  dept?: string | null;
+}
+
+interface Department {
+  id: string;
+  name: string;
+  code: string;
+}
+
+const SEMESTERS = [
+  'Spring 2024',
+  'Summer 2024', 
+  'Fall 2024',
+  'Spring 2025',
+  'Summer 2025',
+  'Fall 2025',
+  'Spring 2026',
+];
+
+const getCurrentSemester = () => {
+  const now = new Date();
+  const month = now.getMonth();
+  const year = now.getFullYear();
+  
+  if (month >= 0 && month <= 4) return `Spring ${year}`;
+  if (month >= 5 && month <= 7) return `Summer ${year}`;
+  return `Fall ${year}`;
+};
+
+export default function CoursesPage() {
+  const { currentUser, currentRole } = useStore();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  
+  const [searchQuery, setSearchQuery] = useState('');
+  const [semesterFilter, setSemesterFilter] = useState<string>('all');
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<Course | null>(null);
+  
+  const [formData, setFormData] = useState({
+    code: '',
+    name: '',
+    facultyId: '',
+    schedule: '',
+    room: '',
+    building: '',
+    semester: getCurrentSemester(),
+    maxStudents: 30,
+  });
+
+  const isDeptAdmin = currentRole === 'dept_admin';
+  const isFaculty = currentRole === 'faculty';
+  const isStudent = currentRole === 'student';
+
+  const { data: departments = [] } = useQuery<Department[]>({
+    queryKey: ['departments'],
+    queryFn: async () => {
+      const res = await fetch('/api/departments');
+      if (!res.ok) throw new Error('Failed to fetch departments');
+      return res.json();
+    },
+  });
+
+  const userDepartment = useMemo(() => {
+    if (!currentUser?.dept) return null;
+    return departments.find(d => d.code === currentUser.dept);
+  }, [currentUser?.dept, departments]);
+
+  const { data: courses = [], isLoading: coursesLoading } = useQuery<Course[]>({
+    queryKey: ['courses', userDepartment?.id, isFaculty ? currentUser?.id : null],
+    queryFn: async () => {
+      let url = '/api/courses';
+      if (isDeptAdmin && userDepartment) {
+        url = `/api/courses?departmentId=${userDepartment.id}`;
+      } else if (isFaculty && currentUser) {
+        url = `/api/courses?facultyId=${currentUser.id}`;
+      }
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Failed to fetch courses');
+      return res.json();
+    },
+    enabled: !!(isDeptAdmin ? userDepartment : true),
+  });
+
+  const { data: facultyList = [] } = useQuery<User[]>({
+    queryKey: ['department-faculty', userDepartment?.id],
+    queryFn: async () => {
+      if (!userDepartment) return [];
+      const res = await fetch(`/api/departments/${userDepartment.id}/faculty`);
+      if (!res.ok) throw new Error('Failed to fetch faculty');
+      return res.json();
+    },
+    enabled: isDeptAdmin && !!userDepartment,
+  });
+
+  const { data: allUsers = [] } = useQuery<User[]>({
+    queryKey: ['users'],
+    queryFn: async () => {
+      const res = await fetch('/api/users');
+      if (!res.ok) throw new Error('Failed to fetch users');
+      return res.json();
+    },
+  });
+
+  const createCourseMutation = useMutation({
+    mutationFn: async (data: Partial<Course>) => {
+      const res = await fetch('/api/courses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...data,
+          departmentId: userDepartment?.id,
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to create course');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['courses'] });
+      setIsCreateOpen(false);
+      resetForm();
+      toast({
+        title: "Course Created",
+        description: "The course has been created successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create course. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateCourseMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: Partial<Course> }) => {
+      const res = await fetch(`/api/courses/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error('Failed to update course');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['courses'] });
+      setEditingCourse(null);
+      resetForm();
+      toast({
+        title: "Course Updated",
+        description: "The course has been updated successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update course. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteCourseMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/courses/${id}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) throw new Error('Failed to delete course');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['courses'] });
+      setDeleteConfirm(null);
+      toast({
+        title: "Course Deleted",
+        description: "The course has been deleted successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete course. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const resetForm = () => {
+    setFormData({
+      code: '',
+      name: '',
+      facultyId: '',
+      schedule: '',
+      room: '',
+      building: '',
+      semester: getCurrentSemester(),
+      maxStudents: 30,
+    });
+  };
+
+  const openEditDialog = (course: Course) => {
+    setEditingCourse(course);
+    setFormData({
+      code: course.code,
+      name: course.name,
+      facultyId: course.facultyId,
+      schedule: course.schedule || '',
+      room: course.room || '',
+      building: course.building || '',
+      semester: course.semester || getCurrentSemester(),
+      maxStudents: course.maxStudents || 30,
+    });
+  };
+
+  const handleSubmit = () => {
+    if (!formData.code || !formData.name || !formData.facultyId) {
+      toast({
+        title: "Validation Error",
+        description: "Please fill in all required fields.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const courseData = {
+      code: formData.code,
+      name: formData.name,
+      facultyId: formData.facultyId,
+      schedule: formData.schedule || null,
+      room: formData.room || null,
+      building: formData.building || null,
+      semester: formData.semester,
+      maxStudents: formData.maxStudents,
+    };
+
+    if (editingCourse) {
+      updateCourseMutation.mutate({ id: editingCourse.id, data: courseData });
+    } else {
+      createCourseMutation.mutate(courseData);
+    }
+  };
+
+  const getFacultyName = (facultyId: string) => {
+    const faculty = allUsers.find(u => u.id === facultyId);
+    return faculty?.name || 'Unknown Faculty';
+  };
+
+  const filteredCourses = useMemo(() => {
+    return courses.filter(course => {
+      const matchesSearch = 
+        course.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        course.code.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSemester = semesterFilter === 'all' || course.semester === semesterFilter;
+      return matchesSearch && matchesSemester;
+    });
+  }, [courses, searchQuery, semesterFilter]);
+
+  const uniqueSemesters = useMemo(() => {
+    const semesters = new Set(courses.map(c => c.semester).filter(Boolean));
+    return Array.from(semesters) as string[];
+  }, [courses]);
+
+  const coursesBySemester = useMemo(() => {
+    const grouped: Record<string, Course[]> = {};
+    filteredCourses.forEach(course => {
+      const sem = course.semester || 'Unassigned';
+      if (!grouped[sem]) grouped[sem] = [];
+      grouped[sem].push(course);
+    });
+    return grouped;
+  }, [filteredCourses]);
+
+  if (coursesLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const CourseFormDialog = ({ isOpen, onClose, isEdit }: { isOpen: boolean; onClose: () => void; isEdit: boolean }) => (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? 'Edit Course' : 'Create New Course'}</DialogTitle>
+        </DialogHeader>
+        
+        <div className="space-y-4 py-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="code">Course Code *</Label>
+              <Input
+                id="code"
+                value={formData.code}
+                onChange={(e) => setFormData(prev => ({ ...prev, code: e.target.value }))}
+                placeholder="CS101"
+                data-testid="input-course-code"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="semester">Semester *</Label>
+              <Select
+                value={formData.semester}
+                onValueChange={(value) => setFormData(prev => ({ ...prev, semester: value }))}
+              >
+                <SelectTrigger data-testid="select-semester">
+                  <SelectValue placeholder="Select semester" />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEMESTERS.map(sem => (
+                    <SelectItem key={sem} value={sem}>{sem}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="name">Course Name *</Label>
+            <Input
+              id="name"
+              value={formData.name}
+              onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+              placeholder="Introduction to Computer Science"
+              data-testid="input-course-name"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="faculty">Assigned Faculty *</Label>
+            <Select
+              value={formData.facultyId}
+              onValueChange={(value) => setFormData(prev => ({ ...prev, facultyId: value }))}
+            >
+              <SelectTrigger data-testid="select-faculty">
+                <SelectValue placeholder="Select faculty member" />
+              </SelectTrigger>
+              <SelectContent>
+                {facultyList.length === 0 ? (
+                  <div className="p-2 text-sm text-muted-foreground text-center">
+                    No faculty members in this department
+                  </div>
+                ) : (
+                  facultyList.map(faculty => (
+                    <SelectItem key={faculty.id} value={faculty.id}>
+                      {faculty.name}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="schedule">Schedule</Label>
+              <Input
+                id="schedule"
+                value={formData.schedule}
+                onChange={(e) => setFormData(prev => ({ ...prev, schedule: e.target.value }))}
+                placeholder="MWF 10:00-11:00"
+                data-testid="input-schedule"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="maxStudents">Max Students</Label>
+              <Input
+                id="maxStudents"
+                type="number"
+                value={formData.maxStudents}
+                onChange={(e) => setFormData(prev => ({ ...prev, maxStudents: parseInt(e.target.value) || 30 }))}
+                data-testid="input-max-students"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="room">Room</Label>
+              <Input
+                id="room"
+                value={formData.room}
+                onChange={(e) => setFormData(prev => ({ ...prev, room: e.target.value }))}
+                placeholder="Room 101"
+                data-testid="input-room"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="building">Building</Label>
+              <Input
+                id="building"
+                value={formData.building}
+                onChange={(e) => setFormData(prev => ({ ...prev, building: e.target.value }))}
+                placeholder="Science Building"
+                data-testid="input-building"
+              />
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline" data-testid="button-cancel">Cancel</Button>
+          </DialogClose>
+          <Button 
+            onClick={handleSubmit}
+            disabled={createCourseMutation.isPending || updateCourseMutation.isPending}
+            data-testid="button-submit-course"
+          >
+            {(createCourseMutation.isPending || updateCourseMutation.isPending) && (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            )}
+            {isEdit ? 'Update Course' : 'Create Course'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-heading font-bold">Courses</h1>
+          <p className="text-muted-foreground">
+            {isDeptAdmin 
+              ? `Manage courses for ${userDepartment?.name || 'your department'}`
+              : isFaculty 
+                ? 'View and manage your assigned courses'
+                : 'Browse available courses'
+            }
+          </p>
+        </div>
+        
+        {isDeptAdmin && (
+          <Button onClick={() => setIsCreateOpen(true)} data-testid="button-create-course">
+            <Plus className="w-4 h-4 mr-2" />
+            Create Course
+          </Button>
+        )}
+      </div>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <div className="flex flex-col sm:flex-row gap-4 justify-between">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Search courses..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+                data-testid="input-search-courses"
+              />
+            </div>
+            <Select value={semesterFilter} onValueChange={setSemesterFilter}>
+              <SelectTrigger className="w-[180px]" data-testid="select-semester-filter">
+                <SelectValue placeholder="Filter by semester" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Semesters</SelectItem>
+                {uniqueSemesters.map(sem => (
+                  <SelectItem key={sem} value={sem}>{sem}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {filteredCourses.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <BookOpen className="w-12 h-12 text-muted-foreground/40 mb-4" />
+              <h3 className="font-semibold text-lg mb-1">No Courses Found</h3>
+              <p className="text-sm text-muted-foreground">
+                {searchQuery || semesterFilter !== 'all'
+                  ? 'No courses match your search criteria'
+                  : isDeptAdmin 
+                    ? 'Create your first course to get started'
+                    : 'No courses available at the moment'
+                }
+              </p>
+              {isDeptAdmin && !searchQuery && semesterFilter === 'all' && (
+                <Button 
+                  className="mt-4" 
+                  onClick={() => setIsCreateOpen(true)}
+                  data-testid="button-create-first-course"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create Course
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {Object.entries(coursesBySemester).map(([semester, semesterCourses]) => (
+                <div key={semester}>
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
+                    <Calendar className="w-4 h-4" />
+                    {semester} ({semesterCourses.length} course{semesterCourses.length !== 1 ? 's' : ''})
+                  </h3>
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {semesterCourses.map(course => (
+                      <Card 
+                        key={course.id} 
+                        className="hover:shadow-md transition-shadow"
+                        data-testid={`card-course-${course.id}`}
+                      >
+                        <CardContent className="p-4">
+                          <div className="flex justify-between items-start mb-3">
+                            <div>
+                              <Badge variant="secondary" className="mb-2">
+                                {course.code}
+                              </Badge>
+                              <h4 className="font-semibold text-base">{course.name}</h4>
+                            </div>
+                            {isDeptAdmin && (
+                              <div className="flex gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  onClick={() => openEditDialog(course)}
+                                  data-testid={`button-edit-course-${course.id}`}
+                                >
+                                  <Edit className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-destructive hover:text-destructive"
+                                  onClick={() => setDeleteConfirm(course)}
+                                  data-testid={`button-delete-course-${course.id}`}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                          
+                          <div className="space-y-2 text-sm text-muted-foreground">
+                            <div className="flex items-center gap-2">
+                              <User className="w-4 h-4" />
+                              <span>{getFacultyName(course.facultyId)}</span>
+                            </div>
+                            {course.schedule && (
+                              <div className="flex items-center gap-2">
+                                <Clock className="w-4 h-4" />
+                                <span>{course.schedule}</span>
+                              </div>
+                            )}
+                            {(course.room || course.building) && (
+                              <div className="flex items-center gap-2">
+                                <MapPin className="w-4 h-4" />
+                                <span>
+                                  {[course.room, course.building].filter(Boolean).join(', ')}
+                                </span>
+                              </div>
+                            )}
+                            {course.maxStudents && (
+                              <div className="flex items-center gap-2">
+                                <Users className="w-4 h-4" />
+                                <span>Max {course.maxStudents} students</span>
+                              </div>
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <CourseFormDialog 
+        isOpen={isCreateOpen} 
+        onClose={() => {
+          setIsCreateOpen(false);
+          resetForm();
+        }}
+        isEdit={false}
+      />
+
+      <CourseFormDialog 
+        isOpen={!!editingCourse} 
+        onClose={() => {
+          setEditingCourse(null);
+          resetForm();
+        }}
+        isEdit={true}
+      />
+
+      <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-destructive" />
+              Delete Course
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            Are you sure you want to delete <strong>{deleteConfirm?.name}</strong> ({deleteConfirm?.code})?
+            This action cannot be undone.
+          </p>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline" data-testid="button-cancel-delete">Cancel</Button>
+            </DialogClose>
+            <Button 
+              variant="destructive"
+              onClick={() => deleteConfirm && deleteCourseMutation.mutate(deleteConfirm.id)}
+              disabled={deleteCourseMutation.isPending}
+              data-testid="button-confirm-delete"
+            >
+              {deleteCourseMutation.isPending && (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              )}
+              Delete Course
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ import UsersPage from "@/pages/Users";
 import Announcements from "@/pages/Announcements";
 import Departments from "@/pages/Departments";
 import Surveys from "@/pages/Surveys";
+import Courses from "@/pages/Courses";
 import NotFound from "@/pages/not-found";
 import { Layout } from "@/components/layout/Layout";
 
@@ -32,7 +33,7 @@ function Router() {
         <Layout><UsersPage /></Layout>
       </Route>
       <Route path="/courses">
-        <Layout><Dashboard /></Layout>
+        <Layout><Courses /></Layout>
       </Route>
       <Route path="/announcements">
         <Layout><Announcements /></Layout>
