@@ -4,13 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell 
 } from 'recharts';
 import { 
   Users, GraduationCap, CalendarCheck, AlertTriangle, MapPin, Clock, 
   TrendingUp, TrendingDown, Building2, BookOpen, Calendar, ChevronRight,
-  FileText, Download
+  FileText, Download, ChevronDown
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -538,6 +539,8 @@ export default function Dashboard() {
       { month: 'Dec', present: 1, late: 0, absent: 0 },
     ];
 
+    const [myAttendanceOpen, setMyAttendanceOpen] = useState(true);
+
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -553,13 +556,22 @@ export default function Dashboard() {
           </Badge>
         </div>
 
-        {/* My Attendance Section */}
-        <div className="space-y-4">
-          <h2 className="text-xl font-semibold flex items-center gap-2">
-            <CalendarCheck className="w-5 h-5 text-primary" />
-            My Attendance
-          </h2>
-          <div className="grid gap-4 md:grid-cols-4">
+        {/* My Attendance Section - Collapsible */}
+        <Collapsible open={myAttendanceOpen} onOpenChange={setMyAttendanceOpen}>
+          <CollapsibleTrigger asChild>
+            <button className="w-full flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-pointer" data-testid="toggle-my-attendance">
+              <h2 className="text-xl font-semibold flex items-center gap-2">
+                <CalendarCheck className="w-5 h-5 text-primary" />
+                My Attendance
+              </h2>
+              <ChevronDown className={cn(
+                "w-5 h-5 text-muted-foreground transition-transform duration-200",
+                myAttendanceOpen ? "rotate-0" : "-rotate-90"
+              )} />
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-4 pt-4">
+            <div className="grid gap-4 md:grid-cols-4">
             <Card className="border-l-4 border-l-green-500">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">Attendance Rate</CardTitle>
@@ -664,7 +676,8 @@ export default function Dashboard() {
               </CardContent>
             </Card>
           </div>
-        </div>
+          </CollapsibleContent>
+        </Collapsible>
 
         {/* Alerts Section */}
         {ALERTS.length > 0 && (
