@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore, COURSES, RECENT_ATTENDANCE, ALERTS } from '@/lib/store';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -6,13 +6,16 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Progress } from '@/components/ui/progress';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell 
 } from 'recharts';
 import { 
   Users, GraduationCap, CalendarCheck, AlertTriangle, MapPin, Clock, 
   TrendingUp, TrendingDown, Building2, BookOpen, Calendar, ChevronRight,
-  FileText, Download, ChevronDown
+  FileText, Download, ChevronDown, X
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -142,26 +145,151 @@ export default function Dashboard() {
     enabled: isStudent && !!currentUser?.id,
   });
 
-  // Process attendance data with course names, grouped by course
-  const processedAttendanceHistory = studentAttendance
-    .map((record: any) => {
-      const course = courses.find((c: any) => c.id === record.courseId);
-      return {
-        ...record,
-        courseCode: course?.code || 'Unknown',
-        courseName: course?.name || 'Unknown Course',
-        building: course?.building || '',
-        room: course?.room || '',
-      };
-    })
-    .sort((a: any, b: any) => new Date(b.markedAt).getTime() - new Date(a.markedAt).getTime());
+  // State for selected course dialog
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
 
-  // Calculate student attendance stats
-  const studentStats = {
-    total: studentAttendance.length,
-    present: studentAttendance.filter((r: any) => r.status === 'present').length,
-    absent: studentAttendance.filter((r: any) => r.status === 'absent').length,
+  // Memoized course-grouped attendance statistics
+  const courseAttendanceSummary = useMemo(() => {
+    if (!studentAttendance.length || !courses.length) return [];
+    
+    const courseMap = new Map<string, {
+      courseId: string;
+      courseCode: string;
+      courseName: string;
+      building: string;
+      room: string;
+      schedule: string;
+      totalClasses: number;
+      presentCount: number;
+      absentCount: number;
+      attendanceRate: number;
+      totalHours: number;
+      attendedHours: number;
+      records: any[];
+    }>();
+
+    studentAttendance.forEach((record: any) => {
+      const course = courses.find((c: any) => c.id === record.courseId);
+      if (!course) return;
+
+      // Only count finalized records (present or absent), skip pending
+      const isFinalized = record.status === 'present' || record.status === 'absent';
+
+      const existing = courseMap.get(record.courseId) || {
+        courseId: record.courseId,
+        courseCode: course.code || 'Unknown',
+        courseName: course.name || 'Unknown Course',
+        building: course.building || '',
+        room: course.room || '',
+        schedule: course.schedule || '',
+        totalClasses: 0,
+        presentCount: 0,
+        absentCount: 0,
+        attendanceRate: 0,
+        totalHours: 0,
+        attendedHours: 0,
+        records: [] as any[],
+      };
+
+      // Only count finalized attendance for stats
+      if (isFinalized) {
+        existing.totalClasses++;
+        existing.totalHours += 1; // 1 hour per class (default)
+        
+        if (record.status === 'present') {
+          existing.presentCount++;
+          existing.attendedHours += 1;
+        } else if (record.status === 'absent') {
+          existing.absentCount++;
+        }
+      }
+
+      // Include record in list for display (even pending)
+      existing.records.push({
+        ...record,
+        courseCode: course.code,
+        courseName: course.name,
+        building: course.building,
+        room: course.room,
+      });
+
+      courseMap.set(record.courseId, existing);
+    });
+
+    // Calculate attendance rates and sort records
+    return Array.from(courseMap.values()).map(course => {
+      course.attendanceRate = course.totalClasses > 0 
+        ? Math.round((course.presentCount / course.totalClasses) * 100) 
+        : 100;
+      course.records.sort((a: any, b: any) => 
+        new Date(b.markedAt).getTime() - new Date(a.markedAt).getTime()
+      );
+      return course;
+    }).sort((a, b) => a.courseCode.localeCompare(b.courseCode));
+  }, [studentAttendance, courses]);
+
+  // Get selected course data
+  const selectedCourse = useMemo(() => {
+    if (!selectedCourseId) return null;
+    return courseAttendanceSummary.find(c => c.courseId === selectedCourseId) || null;
+  }, [selectedCourseId, courseAttendanceSummary]);
+
+  // Export function for course attendance
+  const exportCourseAttendance = (course: typeof selectedCourse) => {
+    if (!course) return;
+    
+    const csvRows = [
+      ['Course Attendance Report'],
+      [`Course: ${course.courseCode} - ${course.courseName}`],
+      [`Generated: ${new Date().toLocaleDateString()}`],
+      [''],
+      ['Summary Statistics'],
+      [`Total Classes,${course.totalClasses}`],
+      [`Classes Attended,${course.presentCount}`],
+      [`Classes Absent,${course.absentCount}`],
+      [`Attendance Rate,${course.attendanceRate}%`],
+      [`Total Hours,${course.totalHours}`],
+      [`Attended Hours,${course.attendedHours}`],
+      [''],
+      ['Attendance Records'],
+      ['Date', 'Time', 'Status', 'Location', 'Method'],
+      ...course.records.map((r: any) => {
+        const date = new Date(r.markedAt);
+        const statusLabel = r.status === 'present' ? 'Present' : r.status === 'absent' ? 'Absent' : 'Pending';
+        return [
+          date.toLocaleDateString(),
+          date.toLocaleTimeString(),
+          statusLabel,
+          r.building && r.room ? `${r.building} ${r.room}` : '-',
+          r.method || 'manual'
+        ];
+      })
+    ];
+
+    const csvContent = csvRows.map(row => 
+      Array.isArray(row) ? row.join(',') : row
+    ).join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${course.courseCode}_attendance_${new Date().toISOString().split('T')[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
+
+  // Calculate overall student attendance stats (only finalized records)
+  const studentStats = useMemo(() => {
+    const finalizedRecords = studentAttendance.filter((r: any) => 
+      r.status === 'present' || r.status === 'absent'
+    );
+    const total = finalizedRecords.length;
+    const present = finalizedRecords.filter((r: any) => r.status === 'present').length;
+    const absent = finalizedRecords.filter((r: any) => r.status === 'absent').length;
+    return { total, present, absent };
+  }, [studentAttendance]);
+
   const attendanceRate = studentStats.total > 0 
     ? Math.round((studentStats.present / studentStats.total) * 100) 
     : 100;
@@ -243,72 +371,242 @@ export default function Dashboard() {
           </Card>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-6">
-          <Card className="col-span-2">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <CalendarCheck className="w-5 h-5 text-primary" />
-                Attendance History
-              </CardTitle>
-              <CardDescription>Your attendance records with timestamps</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3 max-h-[400px] overflow-y-auto">
-                {processedAttendanceHistory.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground">
-                    <CalendarCheck className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                    <p>No attendance records yet</p>
-                  </div>
-                ) : (
-                  processedAttendanceHistory.map((record: any, i: number) => (
-                    <div key={record.id || i} className="flex items-center justify-between p-3 border rounded-lg bg-card hover:bg-accent/5 transition-colors" data-testid={`attendance-record-${record.id}`}>
-                      <div className="flex items-center gap-4">
-                        <div className={`w-2 h-12 rounded-full ${
-                          record.status === 'present' ? 'bg-green-500' : 'bg-red-500'
-                        }`} />
-                        <div>
-                          <p className="font-bold text-foreground">{record.courseCode} - {record.courseName}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {formatAttendanceTime(record.markedAt)}
-                            {record.building && record.room && ` • ${record.building} ${record.room}`}
-                          </p>
-                        </div>
+        {/* Course-wise Attendance Section */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-semibold flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-primary" />
+                My Courses Attendance
+              </h2>
+              <p className="text-sm text-muted-foreground">Click on a course to view detailed attendance records</p>
+            </div>
+          </div>
+
+          {courseAttendanceSummary.length === 0 ? (
+            <Card className="p-8 text-center">
+              <CalendarCheck className="w-12 h-12 mx-auto mb-3 text-muted-foreground opacity-30" />
+              <p className="text-muted-foreground">No attendance records yet</p>
+            </Card>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {courseAttendanceSummary.map((course) => (
+                <Card 
+                  key={course.courseId}
+                  className="cursor-pointer hover:shadow-lg hover:border-primary/50 transition-all duration-200 overflow-hidden group"
+                  onClick={() => setSelectedCourseId(course.courseId)}
+                  data-testid={`course-tile-${course.courseId}`}
+                >
+                  <div className={cn(
+                    "h-2 w-full",
+                    course.attendanceRate >= 90 ? "bg-green-500" : 
+                    course.attendanceRate >= 75 ? "bg-amber-500" : "bg-red-500"
+                  )} />
+                  <CardHeader className="pb-2">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <CardTitle className="text-lg font-bold group-hover:text-primary transition-colors">
+                          {course.courseCode}
+                        </CardTitle>
+                        <CardDescription className="text-sm line-clamp-1">
+                          {course.courseName}
+                        </CardDescription>
                       </div>
-                      <div className={`px-3 py-1 rounded-full text-xs font-bold ${
-                        record.status === 'present' 
-                          ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
-                          : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                      }`}>
-                        {record.status === 'present' ? 'Present' : 'Absent'}
+                      <div className={cn(
+                        "text-2xl font-bold",
+                        course.attendanceRate >= 90 ? "text-green-600" : 
+                        course.attendanceRate >= 75 ? "text-amber-600" : "text-red-600"
+                      )}>
+                        {course.attendanceRate}%
                       </div>
                     </div>
-                  ))
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Notifications</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {ALERTS.map(alert => (
-                <div key={alert.id} className="p-3 bg-destructive/10 border border-destructive/20 rounded-md">
-                  <div className="flex items-center gap-2 text-destructive font-bold mb-1">
-                    <AlertTriangle className="w-4 h-4" />
-                    {alert.type} Alert
-                  </div>
-                  <p className="text-sm text-destructive/80">{alert.location} • {alert.time}</p>
-                </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <Progress 
+                      value={course.attendanceRate} 
+                      className={cn(
+                        "h-2",
+                        course.attendanceRate >= 90 ? "[&>div]:bg-green-500" : 
+                        course.attendanceRate >= 75 ? "[&>div]:bg-amber-500" : "[&>div]:bg-red-500"
+                      )}
+                    />
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="p-2 bg-muted/50 rounded-lg">
+                        <p className="text-lg font-bold text-green-600">{course.presentCount}</p>
+                        <p className="text-xs text-muted-foreground">Present</p>
+                      </div>
+                      <div className="p-2 bg-muted/50 rounded-lg">
+                        <p className="text-lg font-bold text-red-600">{course.absentCount}</p>
+                        <p className="text-xs text-muted-foreground">Absent</p>
+                      </div>
+                      <div className="p-2 bg-muted/50 rounded-lg">
+                        <p className="text-lg font-bold">{course.totalClasses}</p>
+                        <p className="text-xs text-muted-foreground">Total</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
+                      <span className="flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {course.attendedHours}/{course.totalHours} hrs
+                      </span>
+                      <span className="flex items-center gap-1 text-primary group-hover:underline">
+                        View Details
+                        <ChevronRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
               ))}
-              <div className="p-3 bg-muted rounded-md">
-                 <p className="text-sm font-medium">Assignment Due</p>
-                 <p className="text-xs text-muted-foreground">CS101 Project due tomorrow</p>
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+          )}
         </div>
+
+        {/* Course Attendance Detail Dialog */}
+        <Dialog open={!!selectedCourseId} onOpenChange={(open) => !open && setSelectedCourseId(null)}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+            {selectedCourse && (
+              <>
+                <DialogHeader className="pb-4 border-b">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <DialogTitle className="text-xl font-bold">
+                        {selectedCourse.courseCode} - {selectedCourse.courseName}
+                      </DialogTitle>
+                      <DialogDescription className="mt-1">
+                        {selectedCourse.building && selectedCourse.room && (
+                          <span className="flex items-center gap-1">
+                            <MapPin className="w-3 h-3" />
+                            {selectedCourse.building} {selectedCourse.room}
+                          </span>
+                        )}
+                      </DialogDescription>
+                    </div>
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => exportCourseAttendance(selectedCourse)}
+                      data-testid="export-attendance-btn"
+                    >
+                      <Download className="w-4 h-4 mr-2" />
+                      Export CSV
+                    </Button>
+                  </div>
+                </DialogHeader>
+
+                {/* Stats Summary */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 py-4">
+                  <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg text-center">
+                    <p className="text-2xl font-bold text-green-600">{selectedCourse.attendanceRate}%</p>
+                    <p className="text-xs text-green-700 dark:text-green-400">Attendance Rate</p>
+                  </div>
+                  <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-center">
+                    <p className="text-2xl font-bold text-blue-600">{selectedCourse.presentCount}</p>
+                    <p className="text-xs text-blue-700 dark:text-blue-400">Classes Present</p>
+                  </div>
+                  <div className="p-3 bg-red-50 dark:bg-red-900/20 rounded-lg text-center">
+                    <p className="text-2xl font-bold text-red-600">{selectedCourse.absentCount}</p>
+                    <p className="text-xs text-red-700 dark:text-red-400">Classes Absent</p>
+                  </div>
+                  <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg text-center">
+                    <p className="text-2xl font-bold text-purple-600">{selectedCourse.attendedHours}h</p>
+                    <p className="text-xs text-purple-700 dark:text-purple-400">Hours Attended</p>
+                  </div>
+                </div>
+
+                {/* Attendance Records List */}
+                <div className="flex-1 overflow-hidden">
+                  <h4 className="font-semibold mb-3 flex items-center gap-2">
+                    <CalendarCheck className="w-4 h-4" />
+                    Attendance Records
+                  </h4>
+                  <ScrollArea className="h-[300px] pr-4">
+                    <div className="space-y-2">
+                      {selectedCourse.records.map((record: any, i: number) => {
+                        const getStatusColor = (status: string) => {
+                          switch (status) {
+                            case 'present': return 'bg-green-500';
+                            case 'absent': return 'bg-red-500';
+                            default: return 'bg-amber-500';
+                          }
+                        };
+                        const getStatusBadgeClass = (status: string) => {
+                          switch (status) {
+                            case 'present': return 'bg-green-100 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400';
+                            case 'absent': return 'bg-red-100 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400';
+                            default: return 'bg-amber-100 text-amber-700 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-400';
+                          }
+                        };
+                        const getStatusLabel = (status: string) => {
+                          switch (status) {
+                            case 'present': return 'Present';
+                            case 'absent': return 'Absent';
+                            default: return 'Pending';
+                          }
+                        };
+                        return (
+                          <div 
+                            key={record.id || i} 
+                            className="flex items-center justify-between p-3 border rounded-lg bg-card hover:bg-accent/5 transition-colors"
+                            data-testid={`course-attendance-record-${record.id}`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className={cn("w-2 h-10 rounded-full", getStatusColor(record.status))} />
+                              <div>
+                                <p className="font-medium text-foreground">
+                                  {formatAttendanceTime(record.markedAt)}
+                                </p>
+                                <p className="text-xs text-muted-foreground flex items-center gap-2">
+                                  <span className="capitalize">{record.method || 'manual'}</span>
+                                  {record.building && record.room && (
+                                    <>
+                                      <span>•</span>
+                                      <span>{record.building} {record.room}</span>
+                                    </>
+                                  )}
+                                </p>
+                              </div>
+                            </div>
+                            <Badge 
+                              variant="outline"
+                              className={getStatusBadgeClass(record.status)}
+                            >
+                              {getStatusLabel(record.status)}
+                            </Badge>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </ScrollArea>
+                </div>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Notifications Section */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-amber-500" />
+              Alerts & Notifications
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {ALERTS.map(alert => (
+              <div key={alert.id} className="p-3 bg-destructive/10 border border-destructive/20 rounded-md">
+                <div className="flex items-center gap-2 text-destructive font-bold mb-1">
+                  <AlertTriangle className="w-4 h-4" />
+                  {alert.type} Alert
+                </div>
+                <p className="text-sm text-destructive/80">{alert.location} • {alert.time}</p>
+              </div>
+            ))}
+            <div className="p-3 bg-muted rounded-md">
+              <p className="text-sm font-medium">Assignment Due</p>
+              <p className="text-xs text-muted-foreground">CS101 Project due tomorrow</p>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }
