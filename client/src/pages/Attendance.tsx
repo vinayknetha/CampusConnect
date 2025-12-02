@@ -1004,7 +1004,21 @@ export default function Attendance() {
     // Pagination for grouped history
     const [historyPage, setHistoryPage] = useState(1);
     const [selectedCourseFilter, setSelectedCourseFilter] = useState<string>('all');
+    const [expandedCourses, setExpandedCourses] = useState<Set<string>>(new Set());
     const itemsPerPage = 5;
+    
+    // Toggle expanded state for a course
+    const toggleCourseExpanded = (courseId: string) => {
+      setExpandedCourses(prev => {
+        const next = new Set(prev);
+        if (next.has(courseId)) {
+          next.delete(courseId);
+        } else {
+          next.add(courseId);
+        }
+        return next;
+      });
+    };
     
     // Get filtered course groups
     const filteredCourseIds = selectedCourseFilter === 'all' 
@@ -1364,7 +1378,7 @@ export default function Attendance() {
                       
                       {/* Records List */}
                       <div className="divide-y">
-                        {records.slice(0, 5).map((record) => {
+                        {(expandedCourses.has(courseId) ? records : records.slice(0, 5)).map((record) => {
                           const recordDate = new Date(record.markedAt);
                           return (
                             <div 
@@ -1415,9 +1429,23 @@ export default function Attendance() {
                           );
                         })}
                         {records.length > 5 && (
-                          <div className="p-3 text-center text-sm text-muted-foreground bg-muted/20">
-                            +{records.length - 5} more records
-                          </div>
+                          <button 
+                            onClick={() => toggleCourseExpanded(courseId)}
+                            className="w-full p-3 text-center text-sm font-medium text-primary bg-primary/5 hover:bg-primary/10 transition-colors cursor-pointer flex items-center justify-center gap-2"
+                            data-testid={`button-expand-${courseId}`}
+                          >
+                            {expandedCourses.has(courseId) ? (
+                              <>
+                                <ChevronLeft className="w-4 h-4 rotate-90" />
+                                Show less
+                              </>
+                            ) : (
+                              <>
+                                <ChevronRight className="w-4 h-4 rotate-90" />
+                                +{records.length - 5} more records
+                              </>
+                            )}
+                          </button>
                         )}
                       </div>
                     </div>
