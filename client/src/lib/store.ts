@@ -7,6 +7,7 @@ export const USERS = [
   
   // Computer Science Dept
   { id: 'u3', name: 'Alice Johnson', roles: ['dept_admin', 'faculty'], dept: 'Computer Science', email: 'alice@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=3', reportsTo: 'u1', title: 'Head of CS' },
+  { id: 'u10', name: 'Jennifer Martinez', roles: ['staff'], dept: 'Computer Science', email: 'jennifer@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=30', reportsTo: 'u3', title: 'Department Coordinator' },
   { id: 'u6', name: 'Prof. Alan Turing', roles: ['faculty'], dept: 'Computer Science', email: 'alan@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=6', reportsTo: 'u3', title: 'Senior Professor' },
   { id: 'u7', name: 'Dr. Grace Hopper', roles: ['faculty'], dept: 'Computer Science', email: 'grace@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=7', reportsTo: 'u3', title: 'Associate Professor' },
   { id: 'u5', name: 'Emily Blunt', roles: ['student', 'faculty'], dept: 'Computer Science', email: 'emily@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=5', reportsTo: 'u6', title: 'PhD Student' },
@@ -14,6 +15,7 @@ export const USERS = [
 
   // History Dept
   { id: 'u9', name: 'Dr. Henry Jones', roles: ['dept_admin'], dept: 'History', email: 'henry@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=9', reportsTo: 'u1', title: 'Head of History' },
+  { id: 'u11', name: 'Patricia Williams', roles: ['staff'], dept: 'History', email: 'patricia@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=32', reportsTo: 'u9', title: 'Archives Manager' },
   { id: 'u4', name: 'Dr. Robert Langdon', roles: ['faculty'], dept: 'History', email: 'robert@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=4', reportsTo: 'u9', title: 'Professor of Symbology' },
 ];
 
