@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useStore } from '@/lib/store';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { 
   MapPin, QrCode, ListChecks, MonitorPlay, Smartphone, 
   CheckCircle2, XCircle, UserCheck, UserX, RefreshCw, Camera,
-  Users, Calendar, Clock, Building2
+  Users, Calendar, Clock, Building2, Maximize2, Minimize2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -68,10 +68,37 @@ export default function Attendance() {
   const [selectedCourse, setSelectedCourse] = useState('');
   const [activeTab, setActiveTab] = useState('list');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const qrContainerRef = useRef<HTMLDivElement>(null);
   
   const isDeptAdmin = currentRole === 'dept_admin';
   const isFaculty = currentRole === 'faculty';
   const isStaff = currentRole === 'staff' || (currentUser?.roles?.includes('staff') && !currentUser?.roles?.includes('dept_admin') && !currentUser?.roles?.includes('faculty'));
+
+  const handleFullscreen = useCallback(async () => {
+    if (!qrContainerRef.current) return;
+    
+    try {
+      if (!document.fullscreenElement) {
+        await qrContainerRef.current.requestFullscreen();
+        setIsFullscreen(true);
+      } else {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+      }
+    } catch (err) {
+      console.error('Fullscreen error:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
 
   const { data: departments = [] } = useQuery<Department[]>({
     queryKey: ['departments'],
@@ -765,34 +792,73 @@ export default function Attendance() {
         </TabsList>
 
         <TabsContent value="qr" className="space-y-4 animate-in zoom-in-95 duration-300">
-          <div className="grid md:grid-cols-2 gap-8 items-center">
-            <Card className="border-2 border-primary/20 shadow-xl shadow-primary/5">
+          <div 
+            ref={qrContainerRef}
+            className={cn(
+              "grid md:grid-cols-2 gap-8 items-center",
+              isFullscreen && "flex flex-col justify-center items-center bg-white dark:bg-gray-900 p-8"
+            )}
+          >
+            <Card className={cn(
+              "border-2 border-primary/20 shadow-xl shadow-primary/5",
+              isFullscreen && "border-none shadow-none bg-transparent max-w-2xl"
+            )}>
               <CardHeader className="text-center pb-2">
-                <CardTitle className="text-primary">Scan to Check In</CardTitle>
-                <CardDescription>Dynamic QR Code refreshes every 30s</CardDescription>
+                <CardTitle className={cn("text-primary", isFullscreen && "text-3xl")}>
+                  {course ? `${course.code} - ${course.name}` : 'Scan to Check In'}
+                </CardTitle>
+                <CardDescription className={isFullscreen ? "text-lg" : ""}>
+                  Dynamic QR Code refreshes every 30s
+                </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col items-center pb-8">
-                <div className="bg-white p-4 rounded-xl shadow-inner border mb-4">
-                  <QrCode className="w-64 h-64 text-foreground" strokeWidth={1.5} />
+                <div className={cn(
+                  "bg-white p-4 rounded-xl shadow-inner border mb-4",
+                  isFullscreen && "p-8 shadow-2xl"
+                )}>
+                  <QrCode className={cn(
+                    "text-foreground",
+                    isFullscreen ? "w-96 h-96" : "w-64 h-64"
+                  )} strokeWidth={1.5} />
                 </div>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <RefreshCw className="w-3 h-3 animate-spin" /> 
                   Refreshing in 12s...
                 </div>
+                {isFullscreen && (
+                  <Button 
+                    variant="outline" 
+                    size="lg" 
+                    className="mt-6 gap-2"
+                    onClick={handleFullscreen}
+                    data-testid="button-exit-fullscreen"
+                  >
+                    <Minimize2 className="w-5 h-5" />
+                    Exit Full Screen
+                  </Button>
+                )}
               </CardContent>
             </Card>
-            <div className="space-y-6">
-              <h3 className="text-2xl font-bold font-heading">How it works</h3>
-              <ol className="space-y-4 list-decimal list-inside text-muted-foreground">
-                <li className="pl-2">Project this screen on the classroom projector.</li>
-                <li className="pl-2">Students open the Campus One app.</li>
-                <li className="pl-2">They scan the code to mark themselves present instantly.</li>
-                <li className="pl-2">Code changes frequently to prevent sharing.</li>
-              </ol>
-              <Button className="w-full h-12 text-lg" size="lg" data-testid="button-fullscreen">
-                Enlarge to Full Screen
-              </Button>
-            </div>
+            {!isFullscreen && (
+              <div className="space-y-6">
+                <h3 className="text-2xl font-bold font-heading">How it works</h3>
+                <ol className="space-y-4 list-decimal list-inside text-muted-foreground">
+                  <li className="pl-2">Project this screen on the classroom projector.</li>
+                  <li className="pl-2">Students open the Campus One app.</li>
+                  <li className="pl-2">They scan the code to mark themselves present instantly.</li>
+                  <li className="pl-2">Code changes frequently to prevent sharing.</li>
+                </ol>
+                <Button 
+                  className="w-full h-12 text-lg gap-2" 
+                  size="lg" 
+                  onClick={handleFullscreen}
+                  data-testid="button-fullscreen"
+                >
+                  <Maximize2 className="w-5 h-5" />
+                  Enlarge to Full Screen
+                </Button>
+              </div>
+            )}
           </div>
         </TabsContent>
 
