@@ -1247,16 +1247,55 @@ export default function Attendance() {
                           </div>
                           
                           {/* Location and Faculty */}
-                          <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-                            <span className="flex items-center gap-1">
-                              <Building2 className="w-4 h-4" />
-                              {course.room ? `${course.building || ''} ${course.room}`.trim() : 'Room TBA'}
-                            </span>
-                            {course.faculty && course.faculty.length > 0 && (
+                          <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-4">
                               <span className="flex items-center gap-1">
-                                <Users className="w-4 h-4" />
-                                {course.faculty[0].name}
+                                <Building2 className="w-4 h-4" />
+                                {course.room ? `${course.building || ''} ${course.room}`.trim() : 'Room TBA'}
                               </span>
+                              {course.faculty && course.faculty.length > 0 && (
+                                <span className="flex items-center gap-1">
+                                  <Users className="w-4 h-4" />
+                                  {course.faculty[0].name}
+                                </span>
+                              )}
+                            </div>
+                            
+                            {/* Not Able to Attend Button - Right aligned */}
+                            {!isMarked && status !== 'absent' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5 text-orange-600 border-orange-300 hover:bg-orange-50 dark:hover:bg-orange-900/20"
+                                onClick={async () => {
+                                  try {
+                                    const res = await fetch('/api/attendance', {
+                                      method: 'POST',
+                                      headers: { 
+                                        'Content-Type': 'application/json',
+                                        'x-user-id': currentUser?.id || ''
+                                      },
+                                      body: JSON.stringify({
+                                        courseId: course.id,
+                                        studentId: currentUser?.id,
+                                        status: 'absent',
+                                        method: 'manual',
+                                        notes: 'Student marked as not attending'
+                                      })
+                                    });
+                                    if (res.ok) {
+                                      queryClient.invalidateQueries({ queryKey: ['student-attendance-today'] });
+                                      setScanResult({ success: true, message: `Marked as not attending for ${course.name}` });
+                                    }
+                                  } catch (error) {
+                                    console.error('Error marking not attending:', error);
+                                  }
+                                }}
+                                data-testid={`button-not-attending-${course.id}`}
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                Not Able to Attend
+                              </Button>
                             )}
                           </div>
                         </div>
@@ -1285,42 +1324,6 @@ export default function Attendance() {
                                   {status === 'absent' ? 'Changed Mind? Scan Now' : 'Scan to Mark'}
                                 </>
                               )}
-                            </Button>
-                          )}
-                          
-                          {!isMarked && status !== 'absent' && (
-                            <Button
-                              size="default"
-                              variant="outline"
-                              className="gap-2 text-orange-600 border-orange-300 hover:bg-orange-50 dark:hover:bg-orange-900/20"
-                              onClick={async () => {
-                                try {
-                                  const res = await fetch('/api/attendance', {
-                                    method: 'POST',
-                                    headers: { 
-                                      'Content-Type': 'application/json',
-                                      'x-user-id': currentUser?.id || ''
-                                    },
-                                    body: JSON.stringify({
-                                      courseId: course.id,
-                                      studentId: currentUser?.id,
-                                      status: 'absent',
-                                      method: 'manual',
-                                      notes: 'Student marked as not attending'
-                                    })
-                                  });
-                                  if (res.ok) {
-                                    queryClient.invalidateQueries({ queryKey: ['student-attendance-today'] });
-                                    setScanResult({ success: true, message: `Marked as not attending for ${course.name}` });
-                                  }
-                                } catch (error) {
-                                  console.error('Error marking not attending:', error);
-                                }
-                              }}
-                              data-testid={`button-not-attending-${course.id}`}
-                            >
-                              <XCircle className="w-4 h-4" />
-                              Not Able to Attend
                             </Button>
                           )}
                         </div>
