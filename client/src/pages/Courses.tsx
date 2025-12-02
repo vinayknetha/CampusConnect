@@ -291,15 +291,17 @@ export default function CoursesPage() {
 
   const toggleFaculty = (facultyId: string) => {
     setFormData(prev => {
-      const newFacultyIds = prev.facultyIds.includes(facultyId)
-        ? prev.facultyIds.filter(id => id !== facultyId)
-        : [...prev.facultyIds, facultyId];
+      const currentFacultyIds = prev.facultyIds || [];
+      const newFacultyIds = currentFacultyIds.includes(facultyId)
+        ? currentFacultyIds.filter(id => id !== facultyId)
+        : [...currentFacultyIds, facultyId];
       return { ...prev, facultyIds: newFacultyIds };
     });
   };
 
   const handleSubmit = () => {
-    if (!formData.code || !formData.name || formData.facultyIds.length === 0) {
+    const facultyIds = formData.facultyIds || [];
+    if (!formData.code || !formData.name || facultyIds.length === 0) {
       toast({
         title: "Validation Error",
         description: "Please fill in all required fields and select at least one faculty member.",
@@ -311,7 +313,7 @@ export default function CoursesPage() {
     const courseData = {
       code: formData.code,
       name: formData.name,
-      facultyIds: formData.facultyIds,
+      facultyIds: facultyIds,
       schedule: formData.schedule || null,
       room: formData.room || null,
       building: formData.building || null,
@@ -414,9 +416,9 @@ export default function CoursesPage() {
 
           <div className="space-y-2">
             <Label>Assigned Faculty * <span className="text-xs text-muted-foreground">(Select one or more)</span></Label>
-            {formData.facultyIds.length > 0 && (
+            {(formData.facultyIds?.length || 0) > 0 && (
               <div className="flex flex-wrap gap-1 mb-2">
-                {formData.facultyIds.map(fId => {
+                {(formData.facultyIds || []).map(fId => {
                   const faculty = facultyList.find(f => f.id === fId);
                   return faculty ? (
                     <Badge key={fId} variant="secondary" className="flex items-center gap-1">
@@ -444,20 +446,20 @@ export default function CoursesPage() {
                     key={faculty.id}
                     className={cn(
                       "flex items-center gap-3 p-2 hover:bg-accent cursor-pointer transition-colors",
-                      formData.facultyIds.includes(faculty.id) && "bg-accent"
+                      (formData.facultyIds || []).includes(faculty.id) && "bg-accent"
                     )}
                     onClick={() => toggleFaculty(faculty.id)}
                     data-testid={`faculty-option-${faculty.id}`}
                   >
                     <Checkbox 
-                      checked={formData.facultyIds.includes(faculty.id)}
+                      checked={(formData.facultyIds || []).includes(faculty.id)}
                       onCheckedChange={() => toggleFaculty(faculty.id)}
                     />
                     <div className="flex-1">
                       <p className="text-sm font-medium">{faculty.name}</p>
                       <p className="text-xs text-muted-foreground">{faculty.email}</p>
                     </div>
-                    {formData.facultyIds[0] === faculty.id && (
+                    {(formData.facultyIds || [])[0] === faculty.id && (
                       <Badge variant="outline" className="text-xs">Primary</Badge>
                     )}
                   </div>
