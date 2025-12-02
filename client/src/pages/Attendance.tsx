@@ -77,6 +77,10 @@ interface AttendanceSession {
   startsAt: string;
   expiresAt: string;
   refreshInterval: number;
+  currentRound?: number;
+  maxRounds?: number;
+  isFinalized?: boolean;
+  finalizedAt?: string;
 }
 
 export default function Attendance() {
@@ -210,6 +214,48 @@ export default function Attendance() {
       setQrCodeDataUrl('');
       setCountdown(30);
       queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
+    }
+  });
+
+  // Advance to next marking round mutation
+  const advanceRoundMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const res = await fetch(`/api/attendance/sessions/${sessionId}/next-round`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || 'Failed to advance to next round');
+      }
+      return res.json();
+    },
+    onSuccess: (session: AttendanceSession) => {
+      setActiveSession(session);
+      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
+    },
+    onError: (error: Error) => {
+      setSessionError(error.message);
+    }
+  });
+
+  // Finalize session mutation
+  const finalizeSessionMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const res = await fetch(`/api/attendance/sessions/${sessionId}/finalize`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || 'Failed to finalize session');
+      }
+      return res.json();
+    },
+    onSuccess: (session: AttendanceSession) => {
+      setActiveSession(session);
+      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
+    },
+    onError: (error: Error) => {
+      setSessionError(error.message);
     }
   });
 
@@ -1895,6 +1941,84 @@ export default function Attendance() {
                         </TabsList>
 
                         <TabsContent value="list" className="animate-in zoom-in-95 duration-300">
+                          {/* Multi-Round Marking Indicator - Only show for this course's session */}
+                          {activeSession && activeSession.courseId === courseItem.id && (
+                            <div className={cn(
+                              "mb-4 p-4 rounded-lg border-2",
+                              activeSession.isFinalized 
+                                ? "bg-blue-50 dark:bg-blue-900/20 border-blue-300 dark:border-blue-800"
+                                : "bg-amber-50 dark:bg-amber-900/20 border-amber-300 dark:border-amber-800"
+                            )}>
+                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div className="flex items-center gap-4">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-sm font-medium text-muted-foreground">Marking Round:</span>
+                                    <div className="flex items-center gap-1">
+                                      {Array.from({ length: activeSession.maxRounds ?? 3 }, (_, i) => i + 1).map((round) => (
+                                        <div 
+                                          key={round}
+                                          className={cn(
+                                            "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all",
+                                            round <= (activeSession.currentRound || 1)
+                                              ? "bg-primary text-white"
+                                              : "bg-muted text-muted-foreground"
+                                          )}
+                                        >
+                                          {round}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  {activeSession.isFinalized ? (
+                                    <Badge className="bg-blue-600 text-white">
+                                      <CheckCircle2 className="w-3 h-3 mr-1" />
+                                      Finalized
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="border-amber-500 text-amber-700 dark:text-amber-400">
+                                      Round {activeSession.currentRound || 1} of {activeSession.maxRounds || 3}
+                                    </Badge>
+                                  )}
+                                </div>
+                                
+                                {!activeSession.isFinalized && (
+                                  <div className="flex items-center gap-2">
+                                    {(activeSession.currentRound || 1) < (activeSession.maxRounds || 3) && (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => advanceRoundMutation.mutate(activeSession.id)}
+                                        disabled={advanceRoundMutation.isPending}
+                                        className="gap-2"
+                                        data-testid="button-next-round"
+                                      >
+                                        <ChevronRight className="w-4 h-4" />
+                                        Next Round
+                                      </Button>
+                                    )}
+                                    <Button
+                                      variant="default"
+                                      size="sm"
+                                      onClick={() => finalizeSessionMutation.mutate(activeSession.id)}
+                                      disabled={finalizeSessionMutation.isPending}
+                                      className="gap-2 bg-blue-600 hover:bg-blue-700"
+                                      data-testid="button-finalize-marking"
+                                    >
+                                      <CheckCircle2 className="w-4 h-4" />
+                                      Finalize Marking
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                              
+                              {activeSession.isFinalized && activeSession.finalizedAt && (
+                                <p className="text-xs text-muted-foreground mt-2">
+                                  Finalized on {new Date(activeSession.finalizedAt).toLocaleString()}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                             <div className="bg-card rounded-lg border p-3 text-center">
                               <div className="text-2xl font-bold text-foreground">{stats.total}</div>
