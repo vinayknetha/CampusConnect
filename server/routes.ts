@@ -398,6 +398,66 @@ export async function registerRoutes(
     }
   });
 
+  // Attendance API Routes
+  app.get("/api/attendance", async (req, res) => {
+    try {
+      const { courseId, date, studentId } = req.query;
+      if (courseId) {
+        const parsedDate = date ? new Date(date as string) : undefined;
+        const records = await storage.getAttendanceByCourse(courseId as string, parsedDate);
+        return res.json(records);
+      }
+      if (studentId) {
+        const records = await storage.getAttendanceByStudent(studentId as string);
+        return res.json(records);
+      }
+      res.status(400).json({ error: "Course ID or Student ID is required" });
+    } catch (error) {
+      console.error("Error fetching attendance:", error);
+      res.status(500).json({ error: "Failed to fetch attendance" });
+    }
+  });
+
+  app.post("/api/attendance", async (req, res) => {
+    try {
+      const userId = req.headers['x-user-id'] as string;
+      const { courseId, studentId, status, method, location, geoVerified, notes } = req.body;
+      
+      if (!courseId || !studentId || !status) {
+        return res.status(400).json({ error: "Course ID, Student ID, and status are required" });
+      }
+      
+      const record = await storage.markAttendance({
+        courseId,
+        studentId,
+        status,
+        markedBy: userId || undefined,
+        method: method || 'manual',
+        location,
+        geoVerified: geoVerified || false,
+        notes,
+      });
+      
+      res.status(201).json(record);
+    } catch (error) {
+      console.error("Error marking attendance:", error);
+      res.status(500).json({ error: "Failed to mark attendance" });
+    }
+  });
+
+  app.get("/api/attendance/:id", async (req, res) => {
+    try {
+      const record = await storage.getAttendanceRecord(req.params.id);
+      if (!record) {
+        return res.status(404).json({ error: "Attendance record not found" });
+      }
+      res.json(record);
+    } catch (error) {
+      console.error("Error fetching attendance record:", error);
+      res.status(500).json({ error: "Failed to fetch attendance record" });
+    }
+  });
+
   // Surveys API Routes
   app.get("/api/surveys", async (req, res) => {
     try {

@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { useStore, COURSES } from '@/lib/store';
+import { useState, useMemo, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useStore } from '@/lib/store';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -31,6 +31,27 @@ interface Department {
   code: string;
 }
 
+interface Course {
+  id: string;
+  code: string;
+  name: string;
+  departmentId?: string;
+  schedule?: string;
+  room?: string;
+  building?: string;
+  faculty?: { facultyId: string; name: string; isPrimary: boolean }[];
+}
+
+interface AttendanceRecord {
+  id: string;
+  courseId: string;
+  studentId: string;
+  status: string;
+  markedAt: string;
+  method?: string;
+  geoVerified?: boolean;
+}
+
 interface AttendeeRecord {
   id: string;
   name: string;
@@ -43,7 +64,8 @@ interface AttendeeRecord {
 
 export default function Attendance() {
   const { currentUser, currentRole } = useStore();
-  const [selectedCourse, setSelectedCourse] = useState(COURSES[0]?.id || '');
+  const queryClient = useQueryClient();
+  const [selectedCourse, setSelectedCourse] = useState('');
   const [activeTab, setActiveTab] = useState('list');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   
@@ -58,6 +80,50 @@ export default function Attendance() {
       if (!res.ok) throw new Error('Failed to fetch departments');
       return res.json();
     },
+  });
+
+  const { data: courses = [] } = useQuery<Course[]>({
+    queryKey: ['courses'],
+    queryFn: async () => {
+      const res = await fetch('/api/courses');
+      if (!res.ok) throw new Error('Failed to fetch courses');
+      return res.json();
+    },
+  });
+
+  const facultyCourses = useMemo(() => {
+    if (!currentUser?.id) return [];
+    return courses.filter(c => 
+      c.faculty?.some(f => f.facultyId === currentUser.id)
+    );
+  }, [courses, currentUser?.id]);
+
+  useEffect(() => {
+    if (facultyCourses.length > 0 && !selectedCourse) {
+      setSelectedCourse(facultyCourses[0].id);
+    }
+  }, [facultyCourses, selectedCourse]);
+
+  const { data: enrolledStudents = [], isLoading: loadingStudents } = useQuery<User[]>({
+    queryKey: ['course-enrollments', selectedCourse],
+    queryFn: async () => {
+      if (!selectedCourse) return [];
+      const res = await fetch(`/api/courses/${selectedCourse}/enrollments`);
+      if (!res.ok) throw new Error('Failed to fetch enrollments');
+      return res.json();
+    },
+    enabled: !!selectedCourse && (isFaculty || isDeptAdmin),
+  });
+
+  const { data: courseAttendance = [] } = useQuery<AttendanceRecord[]>({
+    queryKey: ['course-attendance', selectedCourse, selectedDate],
+    queryFn: async () => {
+      if (!selectedCourse) return [];
+      const res = await fetch(`/api/attendance?courseId=${selectedCourse}&date=${selectedDate}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!selectedCourse && (isFaculty || isDeptAdmin),
   });
 
   const userDepartment = useMemo(() => {
@@ -84,8 +150,41 @@ export default function Attendance() {
 
   const [attendanceRecords, setAttendanceRecords] = useState<Record<string, 'present' | 'absent' | 'late' | 'pending'>>({});
 
+  useEffect(() => {
+    if (courseAttendance.length > 0) {
+      const records: Record<string, 'present' | 'absent' | 'late' | 'pending'> = {};
+      courseAttendance.forEach(record => {
+        records[record.studentId] = record.status as 'present' | 'absent' | 'late' | 'pending';
+      });
+      setAttendanceRecords(records);
+    }
+  }, [courseAttendance]);
+
+  const markAttendanceMutation = useMutation({
+    mutationFn: async ({ studentId, status }: { studentId: string; status: string }) => {
+      const res = await fetch('/api/attendance', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': currentUser?.id || '',
+        },
+        body: JSON.stringify({
+          courseId: selectedCourse,
+          studentId,
+          status,
+          method: 'manual',
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to mark attendance');
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse, selectedDate] });
+    },
+  });
+
   const attendees: AttendeeRecord[] = useMemo(() => {
-    if (isDeptAdmin) {
+    if (isDeptAdmin && !isFaculty) {
       return departmentStaff.map(user => ({
         id: user.id,
         name: user.name,
@@ -95,8 +194,18 @@ export default function Attendance() {
         status: attendanceRecords[user.id] || 'pending',
       }));
     }
+    if (isFaculty || (isDeptAdmin && currentUser?.roles?.includes('faculty'))) {
+      return enrolledStudents.map(student => ({
+        id: student.id,
+        name: student.name,
+        email: student.email,
+        title: student.title,
+        avatar: student.avatar,
+        status: attendanceRecords[student.id] || 'pending',
+      }));
+    }
     return [];
-  }, [isDeptAdmin, departmentStaff, attendanceRecords]);
+  }, [isDeptAdmin, isFaculty, departmentStaff, enrolledStudents, attendanceRecords, currentUser?.roles]);
 
   const [swipeIndex, setSwipeIndex] = useState(0);
   const pendingAttendees = useMemo(() => 
@@ -106,6 +215,7 @@ export default function Attendance() {
 
   const handleMarkAttendance = (userId: string, status: 'present' | 'absent' | 'late') => {
     setAttendanceRecords(prev => ({ ...prev, [userId]: status }));
+    markAttendanceMutation.mutate({ studentId: userId, status });
   };
 
   const handleSwipe = (direction: 'left' | 'right') => {
@@ -123,9 +233,9 @@ export default function Attendance() {
     return { present, absent, late, pending, total: attendees.length };
   }, [attendees]);
 
-  const course = COURSES.find(c => c.id === selectedCourse);
+  const course = courses.find(c => c.id === selectedCourse);
 
-  if (isDeptAdmin) {
+  if (isDeptAdmin && !currentUser?.roles?.includes('faculty')) {
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -640,17 +750,27 @@ export default function Attendance() {
           </p>
         </div>
         
-        <div className="flex items-center gap-2 w-full md:w-auto">
+        <div className="flex items-center gap-3 w-full md:w-auto">
           <Select value={selectedCourse} onValueChange={setSelectedCourse}>
-            <SelectTrigger className="w-[200px]" data-testid="select-course">
+            <SelectTrigger className="w-[250px]" data-testid="select-course">
               <SelectValue placeholder="Select Course" />
             </SelectTrigger>
             <SelectContent>
-              {COURSES.map(c => (
+              {facultyCourses.map(c => (
                 <SelectItem key={c.id} value={c.id}>{c.code} - {c.name}</SelectItem>
               ))}
             </SelectContent>
           </Select>
+          <div className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-muted-foreground" />
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="px-3 py-2 border rounded-md text-sm"
+              data-testid="input-date-faculty"
+            />
+          </div>
         </div>
       </div>
 
@@ -726,34 +846,163 @@ export default function Attendance() {
         </TabsContent>
 
         <TabsContent value="list" className="animate-in zoom-in-95 duration-300">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+            <Card className="bg-card">
+              <CardContent className="p-4 text-center">
+                <div className="text-3xl font-bold text-foreground">{stats.total}</div>
+                <div className="text-sm text-muted-foreground">Total Students</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-900/50">
+              <CardContent className="p-4 text-center">
+                <div className="text-3xl font-bold text-green-700 dark:text-green-400">{stats.present}</div>
+                <div className="text-sm text-green-600 dark:text-green-500">Present</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/50">
+              <CardContent className="p-4 text-center">
+                <div className="text-3xl font-bold text-red-700 dark:text-red-400">{stats.absent}</div>
+                <div className="text-sm text-red-600 dark:text-red-500">Absent</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900/50">
+              <CardContent className="p-4 text-center">
+                <div className="text-3xl font-bold text-amber-700 dark:text-amber-400">{stats.late}</div>
+                <div className="text-sm text-amber-600 dark:text-amber-500">Late</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700">
+              <CardContent className="p-4 text-center">
+                <div className="text-3xl font-bold text-gray-700 dark:text-gray-300">{stats.pending}</div>
+                <div className="text-sm text-gray-600 dark:text-gray-400">Pending</div>
+              </CardContent>
+            </Card>
+          </div>
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle>Live Attendance List</CardTitle>
-                <CardDescription>Real-time updates as students check in.</CardDescription>
+                <CardDescription>
+                  {course ? `${course.code} - ${course.name}` : 'Select a course to view enrolled students'}
+                </CardDescription>
               </div>
-              <Button variant="outline" size="sm" className="gap-2">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="gap-2"
+                onClick={() => queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] })}
+              >
                 <RefreshCw className="w-4 h-4" /> Sync
               </Button>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Student</TableHead>
-                    <TableHead>ID</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
-                      Select a course to view enrolled students
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+              {loadingStudents ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin" />
+                  Loading students...
+                </div>
+              ) : attendees.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Users className="w-12 h-12 mx-auto mb-4 opacity-40" />
+                  <p>{selectedCourse ? 'No students enrolled in this course' : 'Select a course to view enrolled students'}</p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Title</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {attendees.map((student) => (
+                      <TableRow key={student.id} data-testid={`row-student-${student.id}`}>
+                        <TableCell className="font-medium">
+                          <div className="flex items-center gap-3">
+                            {student.avatar ? (
+                              <img src={student.avatar} className="w-9 h-9 rounded-full" alt={student.name} />
+                            ) : (
+                              <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center">
+                                <span className="text-sm font-medium text-primary">
+                                  {student.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                                </span>
+                              </div>
+                            )}
+                            <div>
+                              <p className="font-medium">{student.name}</p>
+                              <p className="text-xs text-muted-foreground">{student.email}</p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="text-xs">
+                            {student.title || 'Student'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <span className={cn(
+                            "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize",
+                            student.status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                            student.status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+                            student.status === 'late' && "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
+                            student.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
+                          )}>
+                            {student.status}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button 
+                              size="sm" 
+                              variant={student.status === 'present' ? 'default' : 'ghost'}
+                              className={cn(
+                                "h-8 w-8 p-0",
+                                student.status === 'present' 
+                                  ? "bg-green-600 hover:bg-green-700 text-white" 
+                                  : "hover:bg-green-100 hover:text-green-600"
+                              )}
+                              onClick={() => handleMarkAttendance(student.id, 'present')}
+                              data-testid={`button-present-${student.id}`}
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant={student.status === 'late' ? 'default' : 'ghost'}
+                              className={cn(
+                                "h-8 w-8 p-0",
+                                student.status === 'late' 
+                                  ? "bg-amber-600 hover:bg-amber-700 text-white" 
+                                  : "hover:bg-amber-100 hover:text-amber-600"
+                              )}
+                              onClick={() => handleMarkAttendance(student.id, 'late')}
+                              data-testid={`button-late-${student.id}`}
+                            >
+                              <Clock className="w-4 h-4" />
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant={student.status === 'absent' ? 'default' : 'ghost'}
+                              className={cn(
+                                "h-8 w-8 p-0",
+                                student.status === 'absent' 
+                                  ? "bg-red-600 hover:bg-red-700 text-white" 
+                                  : "hover:bg-red-100 hover:text-red-600"
+                              )}
+                              onClick={() => handleMarkAttendance(student.id, 'absent')}
+                              data-testid={`button-absent-${student.id}`}
+                            >
+                              <XCircle className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
