@@ -529,5 +529,233 @@ export async function registerRoutes(
     }
   });
 
+  // System Settings API Routes
+  app.get("/api/settings", async (req, res) => {
+    try {
+      const settings = await storage.getAllSettings();
+      const settingsMap: Record<string, string> = {};
+      settings.forEach(s => { settingsMap[s.key] = s.value; });
+      res.json(settingsMap);
+    } catch (error) {
+      console.error("Error fetching settings:", error);
+      res.status(500).json({ error: "Failed to fetch settings" });
+    }
+  });
+
+  app.get("/api/settings/:key", async (req, res) => {
+    try {
+      const setting = await storage.getSetting(req.params.key);
+      if (!setting) {
+        return res.status(404).json({ error: "Setting not found" });
+      }
+      res.json(setting);
+    } catch (error) {
+      console.error("Error fetching setting:", error);
+      res.status(500).json({ error: "Failed to fetch setting" });
+    }
+  });
+
+  app.put("/api/settings/:key", async (req, res) => {
+    try {
+      const { value, updatedBy } = req.body;
+      if (typeof value !== 'string') {
+        return res.status(400).json({ error: "Value must be a string" });
+      }
+      const setting = await storage.setSetting(req.params.key, value, updatedBy);
+      res.json(setting);
+    } catch (error) {
+      console.error("Error updating setting:", error);
+      res.status(500).json({ error: "Failed to update setting" });
+    }
+  });
+
+  app.post("/api/settings/batch", async (req, res) => {
+    try {
+      const { settings, updatedBy } = req.body;
+      if (!settings || typeof settings !== 'object') {
+        return res.status(400).json({ error: "Settings object required" });
+      }
+      const results: Record<string, string> = {};
+      for (const [key, value] of Object.entries(settings)) {
+        if (typeof value === 'string') {
+          await storage.setSetting(key, value, updatedBy);
+          results[key] = value;
+        }
+      }
+      res.json(results);
+    } catch (error) {
+      console.error("Error updating settings:", error);
+      res.status(500).json({ error: "Failed to update settings" });
+    }
+  });
+
+  app.delete("/api/settings/:key", async (req, res) => {
+    try {
+      const deleted = await storage.deleteSetting(req.params.key);
+      if (!deleted) {
+        return res.status(404).json({ error: "Setting not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting setting:", error);
+      res.status(500).json({ error: "Failed to delete setting" });
+    }
+  });
+
+  // Holidays API Routes
+  app.get("/api/holidays", async (req, res) => {
+    try {
+      const { year } = req.query;
+      if (year && typeof year === 'string') {
+        const holidays = await storage.getHolidaysByYear(parseInt(year));
+        return res.json(holidays);
+      }
+      const holidays = await storage.getAllHolidays();
+      res.json(holidays);
+    } catch (error) {
+      console.error("Error fetching holidays:", error);
+      res.status(500).json({ error: "Failed to fetch holidays" });
+    }
+  });
+
+  app.get("/api/holidays/check/:date", async (req, res) => {
+    try {
+      const date = new Date(req.params.date);
+      if (isNaN(date.getTime())) {
+        return res.status(400).json({ error: "Invalid date format" });
+      }
+      const isHoliday = await storage.isHoliday(date);
+      res.json({ isHoliday, date: req.params.date });
+    } catch (error) {
+      console.error("Error checking holiday:", error);
+      res.status(500).json({ error: "Failed to check holiday" });
+    }
+  });
+
+  app.post("/api/holidays", async (req, res) => {
+    try {
+      const { name, date, isRecurring, createdBy } = req.body;
+      if (!name || !date) {
+        return res.status(400).json({ error: "Name and date are required" });
+      }
+      const holiday = await storage.createHoliday({
+        name,
+        date: new Date(date),
+        isRecurring: isRecurring || false,
+        createdBy,
+      });
+      res.status(201).json(holiday);
+    } catch (error) {
+      console.error("Error creating holiday:", error);
+      res.status(500).json({ error: "Failed to create holiday" });
+    }
+  });
+
+  app.patch("/api/holidays/:id", async (req, res) => {
+    try {
+      const updates: any = {};
+      if (req.body.name) updates.name = req.body.name;
+      if (req.body.date) updates.date = new Date(req.body.date);
+      if (typeof req.body.isRecurring === 'boolean') updates.isRecurring = req.body.isRecurring;
+      
+      const holiday = await storage.updateHoliday(req.params.id, updates);
+      if (!holiday) {
+        return res.status(404).json({ error: "Holiday not found" });
+      }
+      res.json(holiday);
+    } catch (error) {
+      console.error("Error updating holiday:", error);
+      res.status(500).json({ error: "Failed to update holiday" });
+    }
+  });
+
+  app.delete("/api/holidays/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteHoliday(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Holiday not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting holiday:", error);
+      res.status(500).json({ error: "Failed to delete holiday" });
+    }
+  });
+
+  // Buildings API Routes
+  app.get("/api/buildings", async (req, res) => {
+    try {
+      const { active } = req.query;
+      if (active === 'true') {
+        const buildings = await storage.getActiveBuildings();
+        return res.json(buildings);
+      }
+      const buildings = await storage.getAllBuildings();
+      res.json(buildings);
+    } catch (error) {
+      console.error("Error fetching buildings:", error);
+      res.status(500).json({ error: "Failed to fetch buildings" });
+    }
+  });
+
+  app.get("/api/buildings/:id", async (req, res) => {
+    try {
+      const building = await storage.getBuilding(req.params.id);
+      if (!building) {
+        return res.status(404).json({ error: "Building not found" });
+      }
+      res.json(building);
+    } catch (error) {
+      console.error("Error fetching building:", error);
+      res.status(500).json({ error: "Failed to fetch building" });
+    }
+  });
+
+  app.post("/api/buildings", async (req, res) => {
+    try {
+      const { name, code, address, floors, isActive } = req.body;
+      if (!name || !code) {
+        return res.status(400).json({ error: "Name and code are required" });
+      }
+      const building = await storage.createBuilding({
+        name,
+        code,
+        address,
+        floors,
+        isActive: isActive !== false,
+      });
+      res.status(201).json(building);
+    } catch (error) {
+      console.error("Error creating building:", error);
+      res.status(500).json({ error: "Failed to create building" });
+    }
+  });
+
+  app.patch("/api/buildings/:id", async (req, res) => {
+    try {
+      const building = await storage.updateBuilding(req.params.id, req.body);
+      if (!building) {
+        return res.status(404).json({ error: "Building not found" });
+      }
+      res.json(building);
+    } catch (error) {
+      console.error("Error updating building:", error);
+      res.status(500).json({ error: "Failed to update building" });
+    }
+  });
+
+  app.delete("/api/buildings/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteBuilding(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Building not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting building:", error);
+      res.status(500).json({ error: "Failed to delete building" });
+    }
+  });
+
   return httpServer;
 }
