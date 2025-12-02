@@ -15,7 +15,7 @@ import {
 import { 
   Users, GraduationCap, CalendarCheck, AlertTriangle, MapPin, Clock, 
   TrendingUp, TrendingDown, Building2, BookOpen, Calendar, ChevronRight,
-  FileText, Download, ChevronDown, X, User
+  FileText, Download, ChevronDown, X, User, History, CheckCircle2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -118,7 +118,8 @@ export default function Dashboard() {
   });
 
   const academicYear = settings.academic_year || new Date().getFullYear().toString();
-  const currentSemester = settings.current_semester || 'Fall';
+  const currentSemesterName = settings.current_semester || 'Fall';
+  const currentSemester = `${currentSemesterName} ${academicYear}`;
 
   // Fetch courses for mapping course names
   const { data: courses = [] } = useQuery({
@@ -157,6 +158,7 @@ export default function Dashboard() {
       courseCode: string;
       courseName: string;
       facultyName: string;
+      semester: string;
       building: string;
       room: string;
       schedule: string;
@@ -185,6 +187,7 @@ export default function Dashboard() {
         courseCode: course.code || 'Unknown',
         courseName: course.name || 'Unknown Course',
         facultyName,
+        semester: course.semester || 'Fall 2024',
         building: course.building || '',
         room: course.room || '',
         schedule: course.schedule || '',
@@ -233,6 +236,36 @@ export default function Dashboard() {
       return course;
     }).sort((a, b) => a.courseCode.localeCompare(b.courseCode));
   }, [studentAttendance, courses]);
+
+  // Split courses into active (current semester) and past semesters
+  const { activeCourses, pastCourses } = useMemo(() => {
+    const active = courseAttendanceSummary.filter(c => c.semester === currentSemester);
+    const past = courseAttendanceSummary.filter(c => c.semester !== currentSemester);
+    return { activeCourses: active, pastCourses: past };
+  }, [courseAttendanceSummary, currentSemester]);
+
+  // Group past courses by semester
+  const pastCoursesBySemester = useMemo(() => {
+    const grouped = new Map<string, typeof pastCourses>();
+    pastCourses.forEach(course => {
+      const existing = grouped.get(course.semester) || [];
+      existing.push(course);
+      grouped.set(course.semester, existing);
+    });
+    // Sort semesters in reverse chronological order
+    const sortedEntries = Array.from(grouped.entries()).sort((a, b) => {
+      const semesterOrder = (s: string) => {
+        const [season, year] = s.split(' ');
+        const seasonValue = season === 'Fall' ? 3 : season === 'Summer' ? 2 : season === 'Spring' ? 1 : 0;
+        return parseInt(year) * 10 + seasonValue;
+      };
+      return semesterOrder(b[0]) - semesterOrder(a[0]);
+    });
+    return sortedEntries;
+  }, [pastCourses]);
+
+  // State for expanded past semesters
+  const [expandedSemesters, setExpandedSemesters] = useState<Set<string>>(new Set());
 
   // Get selected course data
   const selectedCourse = useMemo(() => {
@@ -378,26 +411,27 @@ export default function Dashboard() {
           </Card>
         </div>
 
-        {/* Course-wise Attendance Section */}
+        {/* Active Courses - Current Semester */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-xl font-semibold flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-primary" />
-                My Courses Attendance
+                <CheckCircle2 className="w-5 h-5 text-green-500" />
+                Active Courses
+                <Badge variant="outline" className="ml-2 text-xs">{currentSemester}</Badge>
               </h2>
-              <p className="text-sm text-muted-foreground">Click on a course to view detailed attendance records</p>
+              <p className="text-sm text-muted-foreground">Current semester courses - Click to view details</p>
             </div>
           </div>
 
-          {courseAttendanceSummary.length === 0 ? (
+          {activeCourses.length === 0 ? (
             <Card className="p-8 text-center">
               <CalendarCheck className="w-12 h-12 mx-auto mb-3 text-muted-foreground opacity-30" />
-              <p className="text-muted-foreground">No attendance records yet</p>
+              <p className="text-muted-foreground">No active courses this semester</p>
             </Card>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {courseAttendanceSummary.map((course) => (
+              {activeCourses.map((course) => (
                 <Card 
                   key={course.courseId}
                   className="cursor-pointer hover:shadow-lg hover:border-primary/50 transition-all duration-200 overflow-hidden group"
@@ -473,6 +507,99 @@ export default function Dashboard() {
             </div>
           )}
         </div>
+
+        {/* Past Semesters - Collapsible Sections */}
+        {pastCoursesBySemester.length > 0 && (
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-xl font-semibold flex items-center gap-2">
+                <History className="w-5 h-5 text-muted-foreground" />
+                Past Semesters
+              </h2>
+              <p className="text-sm text-muted-foreground">Historical attendance records</p>
+            </div>
+
+            <div className="space-y-3">
+              {pastCoursesBySemester.map(([semester, semesterCourses]) => (
+                <Collapsible
+                  key={semester}
+                  open={expandedSemesters.has(semester)}
+                  onOpenChange={(open) => {
+                    const newSet = new Set(expandedSemesters);
+                    if (open) {
+                      newSet.add(semester);
+                    } else {
+                      newSet.delete(semester);
+                    }
+                    setExpandedSemesters(newSet);
+                  }}
+                >
+                  <Card className="overflow-hidden">
+                    <CollapsibleTrigger asChild>
+                      <CardHeader className="cursor-pointer hover:bg-muted/50 transition-colors py-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <Badge variant="secondary" className="text-sm">
+                              {semester}
+                            </Badge>
+                            <span className="text-sm text-muted-foreground">
+                              {semesterCourses.length} course{semesterCourses.length !== 1 ? 's' : ''}
+                            </span>
+                          </div>
+                          <ChevronDown className={cn(
+                            "w-5 h-5 text-muted-foreground transition-transform duration-200",
+                            expandedSemesters.has(semester) && "rotate-180"
+                          )} />
+                        </div>
+                      </CardHeader>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <CardContent className="pt-0 pb-4">
+                        <div className="grid gap-3 md:grid-cols-2">
+                          {semesterCourses.map((course) => (
+                            <div
+                              key={course.courseId}
+                              className="p-3 border rounded-lg cursor-pointer hover:bg-muted/30 transition-colors"
+                              onClick={() => setSelectedCourseId(course.courseId)}
+                              data-testid={`past-course-tile-${course.courseId}`}
+                            >
+                              <div className="flex items-start justify-between">
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-medium text-sm truncate">{course.courseCode}</p>
+                                  <p className="text-xs text-muted-foreground truncate">{course.courseName}</p>
+                                  {course.facultyName && (
+                                    <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                                      <User className="w-3 h-3" />
+                                      {course.facultyName}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2 ml-2">
+                                  <div className={cn(
+                                    "text-lg font-bold",
+                                    course.attendanceRate >= 90 ? "text-green-600" : 
+                                    course.attendanceRate >= 75 ? "text-amber-600" : "text-red-600"
+                                  )}>
+                                    {course.attendanceRate}%
+                                  </div>
+                                  <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                                </div>
+                              </div>
+                              <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
+                                <span>{course.presentCount}/{course.totalClasses} present</span>
+                                <span>{course.attendedHours} hrs</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </CardContent>
+                    </CollapsibleContent>
+                  </Card>
+                </Collapsible>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Course Attendance Detail Dialog */}
         <Dialog open={!!selectedCourseId} onOpenChange={(open) => !open && setSelectedCourseId(null)}>
