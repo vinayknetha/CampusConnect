@@ -272,5 +272,136 @@ export async function registerRoutes(
     }
   });
 
+  // Surveys API Routes
+  app.get("/api/surveys", async (req, res) => {
+    try {
+      const { active } = req.query;
+      if (active === 'true') {
+        const surveys = await storage.getActiveSurveys();
+        return res.json(surveys);
+      }
+      const surveys = await storage.getAllSurveys();
+      res.json(surveys);
+    } catch (error) {
+      console.error("Error fetching surveys:", error);
+      res.status(500).json({ error: "Failed to fetch surveys" });
+    }
+  });
+
+  app.get("/api/surveys/:id", async (req, res) => {
+    try {
+      const survey = await storage.getSurvey(req.params.id);
+      if (!survey) {
+        return res.status(404).json({ error: "Survey not found" });
+      }
+      res.json(survey);
+    } catch (error) {
+      console.error("Error fetching survey:", error);
+      res.status(500).json({ error: "Failed to fetch survey" });
+    }
+  });
+
+  app.post("/api/surveys", async (req, res) => {
+    try {
+      const survey = await storage.createSurvey(req.body);
+      res.status(201).json(survey);
+    } catch (error) {
+      console.error("Error creating survey:", error);
+      res.status(500).json({ error: "Failed to create survey" });
+    }
+  });
+
+  app.patch("/api/surveys/:id", async (req, res) => {
+    try {
+      const survey = await storage.updateSurvey(req.params.id, req.body);
+      if (!survey) {
+        return res.status(404).json({ error: "Survey not found" });
+      }
+      res.json(survey);
+    } catch (error) {
+      console.error("Error updating survey:", error);
+      res.status(500).json({ error: "Failed to update survey" });
+    }
+  });
+
+  // Survey Questions
+  app.post("/api/surveys/:surveyId/questions", async (req, res) => {
+    try {
+      const question = await storage.createSurveyQuestion({
+        ...req.body,
+        surveyId: req.params.surveyId,
+      });
+      res.status(201).json(question);
+    } catch (error) {
+      console.error("Error creating question:", error);
+      res.status(500).json({ error: "Failed to create question" });
+    }
+  });
+
+  app.patch("/api/surveys/questions/:id", async (req, res) => {
+    try {
+      const question = await storage.updateSurveyQuestion(req.params.id, req.body);
+      if (!question) {
+        return res.status(404).json({ error: "Question not found" });
+      }
+      res.json(question);
+    } catch (error) {
+      console.error("Error updating question:", error);
+      res.status(500).json({ error: "Failed to update question" });
+    }
+  });
+
+  app.delete("/api/surveys/questions/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteSurveyQuestion(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Question not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting question:", error);
+      res.status(500).json({ error: "Failed to delete question" });
+    }
+  });
+
+  // Survey Responses
+  app.get("/api/surveys/:surveyId/responses", async (req, res) => {
+    try {
+      const responses = await storage.getSurveyResponses(req.params.surveyId);
+      res.json(responses);
+    } catch (error) {
+      console.error("Error fetching responses:", error);
+      res.status(500).json({ error: "Failed to fetch responses" });
+    }
+  });
+
+  app.get("/api/surveys/:surveyId/my-response", async (req, res) => {
+    try {
+      const { userId } = req.query;
+      if (!userId || typeof userId !== 'string') {
+        return res.status(400).json({ error: "userId query parameter required" });
+      }
+      const response = await storage.getUserSurveyResponse(req.params.surveyId, userId);
+      res.json(response || null);
+    } catch (error) {
+      console.error("Error fetching user response:", error);
+      res.status(500).json({ error: "Failed to fetch user response" });
+    }
+  });
+
+  app.post("/api/surveys/:surveyId/responses", async (req, res) => {
+    try {
+      const { response, answers } = req.body;
+      const newResponse = await storage.submitSurveyResponse(
+        { ...response, surveyId: req.params.surveyId },
+        answers
+      );
+      res.status(201).json(newResponse);
+    } catch (error) {
+      console.error("Error submitting response:", error);
+      res.status(500).json({ error: "Failed to submit response" });
+    }
+  });
+
   return httpServer;
 }

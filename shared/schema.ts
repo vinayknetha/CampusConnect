@@ -195,6 +195,81 @@ export const insertAnnouncementTargetSchema = createInsertSchema(announcementTar
 export type InsertAnnouncementTarget = z.infer<typeof insertAnnouncementTargetSchema>;
 export type AnnouncementTarget = typeof announcementTargets.$inferSelect;
 
+// Surveys Table
+export const surveys = pgTable("surveys", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description"),
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  isAnonymous: boolean("is_anonymous").notNull().default(false),
+  status: text("status").notNull().default('draft'), // 'draft', 'active', 'closed'
+  startsAt: timestamp("starts_at"),
+  endsAt: timestamp("ends_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertSurveySchema = createInsertSchema(surveys).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertSurvey = z.infer<typeof insertSurveySchema>;
+export type Survey = typeof surveys.$inferSelect;
+
+// Survey Questions Table
+export const surveyQuestions = pgTable("survey_questions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  surveyId: varchar("survey_id").references(() => surveys.id, { onDelete: 'cascade' }).notNull(),
+  questionText: text("question_text").notNull(),
+  questionType: text("question_type").notNull(), // 'text', 'multiple_choice', 'rating', 'yes_no'
+  options: text("options").array(), // For multiple choice questions
+  isRequired: boolean("is_required").notNull().default(true),
+  orderIndex: integer("order_index").notNull().default(0),
+});
+
+export const insertSurveyQuestionSchema = createInsertSchema(surveyQuestions).omit({
+  id: true,
+});
+
+export type InsertSurveyQuestion = z.infer<typeof insertSurveyQuestionSchema>;
+export type SurveyQuestion = typeof surveyQuestions.$inferSelect;
+
+// Survey Responses Table
+export const surveyResponses = pgTable("survey_responses", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  surveyId: varchar("survey_id").references(() => surveys.id, { onDelete: 'cascade' }).notNull(),
+  respondentId: varchar("respondent_id").references(() => users.id, { onDelete: 'cascade' }),
+  isAnonymous: boolean("is_anonymous").notNull().default(false),
+  submittedAt: timestamp("submitted_at").defaultNow().notNull(),
+});
+
+export const insertSurveyResponseSchema = createInsertSchema(surveyResponses).omit({
+  id: true,
+  submittedAt: true,
+});
+
+export type InsertSurveyResponse = z.infer<typeof insertSurveyResponseSchema>;
+export type SurveyResponse = typeof surveyResponses.$inferSelect;
+
+// Survey Answers Table
+export const surveyAnswers = pgTable("survey_answers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  responseId: varchar("response_id").references(() => surveyResponses.id, { onDelete: 'cascade' }).notNull(),
+  questionId: varchar("question_id").references(() => surveyQuestions.id, { onDelete: 'cascade' }).notNull(),
+  answerText: text("answer_text"),
+  selectedOptions: text("selected_options").array(),
+  ratingValue: integer("rating_value"),
+});
+
+export const insertSurveyAnswerSchema = createInsertSchema(surveyAnswers).omit({
+  id: true,
+});
+
+export type InsertSurveyAnswer = z.infer<typeof insertSurveyAnswerSchema>;
+export type SurveyAnswer = typeof surveyAnswers.$inferSelect;
+
 // Sessions Table for Authentication
 export const sessions = pgTable("sessions", {
   sid: varchar("sid").primaryKey(),

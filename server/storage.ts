@@ -13,6 +13,10 @@ import type {
   InsertNotification, Notification,
   InsertAnnouncement, Announcement,
   InsertAnnouncementTarget, AnnouncementTarget,
+  InsertSurvey, Survey,
+  InsertSurveyQuestion, SurveyQuestion,
+  InsertSurveyResponse, SurveyResponse,
+  InsertSurveyAnswer, SurveyAnswer,
 } from '@shared/schema';
 
 // Configure WebSocket for Neon serverless in Node.js environment
@@ -29,6 +33,17 @@ export interface AnnouncementWithTargets extends Announcement {
 export interface CreateAnnouncementInput {
   announcement: InsertAnnouncement;
   targets: Omit<InsertAnnouncementTarget, 'announcementId'>[];
+}
+
+export interface SurveyWithDetails extends Survey {
+  questions: SurveyQuestion[];
+  responseCount: number;
+  creatorName?: string;
+}
+
+export interface SurveyResponseWithAnswers extends SurveyResponse {
+  answers: SurveyAnswer[];
+  respondentName?: string;
 }
 
 export interface IStorage {
@@ -85,6 +100,24 @@ export interface IStorage {
   createAnnouncementWithTargets(input: CreateAnnouncementInput): Promise<AnnouncementWithTargets>;
   updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement | undefined>;
   deleteAnnouncement(id: string): Promise<boolean>;
+
+  // Surveys
+  getAllSurveys(): Promise<SurveyWithDetails[]>;
+  getActiveSurveys(): Promise<SurveyWithDetails[]>;
+  getSurvey(id: string): Promise<SurveyWithDetails | undefined>;
+  createSurvey(survey: InsertSurvey): Promise<Survey>;
+  updateSurvey(id: string, updates: Partial<InsertSurvey>): Promise<Survey | undefined>;
+  
+  // Survey Questions
+  getSurveyQuestions(surveyId: string): Promise<SurveyQuestion[]>;
+  createSurveyQuestion(question: InsertSurveyQuestion): Promise<SurveyQuestion>;
+  updateSurveyQuestion(id: string, updates: Partial<InsertSurveyQuestion>): Promise<SurveyQuestion | undefined>;
+  deleteSurveyQuestion(id: string): Promise<boolean>;
+  
+  // Survey Responses
+  getSurveyResponses(surveyId: string): Promise<SurveyResponseWithAnswers[]>;
+  getUserSurveyResponse(surveyId: string, userId: string): Promise<SurveyResponse | undefined>;
+  submitSurveyResponse(response: InsertSurveyResponse, answers: InsertSurveyAnswer[]): Promise<SurveyResponse>;
 }
 
 export class DbStorage implements IStorage {
@@ -464,6 +497,201 @@ export class DbStorage implements IStorage {
       .where(eq(schema.announcements.id, id))
       .returning();
     return result.length > 0;
+  }
+
+  // Surveys
+  private async enrichSurveysWithDetails(surveys: Survey[]): Promise<SurveyWithDetails[]> {
+    if (surveys.length === 0) return [];
+    
+    const surveyIds = surveys.map(s => s.id);
+    
+    // Get all questions for these surveys
+    const questions = await db
+      .select()
+      .from(schema.surveyQuestions)
+      .where(inArray(schema.surveyQuestions.surveyId, surveyIds))
+      .orderBy(schema.surveyQuestions.orderIndex);
+    
+    // Get response counts
+    const responseCounts = await db
+      .select({ 
+        surveyId: schema.surveyResponses.surveyId, 
+        count: sql<number>`count(*)::int` 
+      })
+      .from(schema.surveyResponses)
+      .where(inArray(schema.surveyResponses.surveyId, surveyIds))
+      .groupBy(schema.surveyResponses.surveyId);
+    
+    // Get creator names
+    const creatorIds = [...new Set(surveys.map(s => s.createdBy))];
+    const creators = await db
+      .select({ id: schema.users.id, name: schema.users.name })
+      .from(schema.users)
+      .where(inArray(schema.users.id, creatorIds));
+    const creatorMap = new Map(creators.map(c => [c.id, c.name]));
+    
+    // Map questions and counts to surveys
+    const questionsBySurvey = new Map<string, SurveyQuestion[]>();
+    for (const q of questions) {
+      const existing = questionsBySurvey.get(q.surveyId) || [];
+      existing.push(q);
+      questionsBySurvey.set(q.surveyId, existing);
+    }
+    
+    const countMap = new Map(responseCounts.map(r => [r.surveyId, r.count]));
+    
+    return surveys.map(s => ({
+      ...s,
+      questions: questionsBySurvey.get(s.id) || [],
+      responseCount: countMap.get(s.id) || 0,
+      creatorName: creatorMap.get(s.createdBy) || 'Unknown',
+    }));
+  }
+
+  async getAllSurveys(): Promise<SurveyWithDetails[]> {
+    const surveys = await db
+      .select()
+      .from(schema.surveys)
+      .orderBy(desc(schema.surveys.createdAt));
+    return this.enrichSurveysWithDetails(surveys);
+  }
+
+  async getActiveSurveys(): Promise<SurveyWithDetails[]> {
+    const surveys = await db
+      .select()
+      .from(schema.surveys)
+      .where(eq(schema.surveys.status, 'active'))
+      .orderBy(desc(schema.surveys.createdAt));
+    return this.enrichSurveysWithDetails(surveys);
+  }
+
+  async getSurvey(id: string): Promise<SurveyWithDetails | undefined> {
+    const surveys = await db
+      .select()
+      .from(schema.surveys)
+      .where(eq(schema.surveys.id, id))
+      .limit(1);
+    if (surveys.length === 0) return undefined;
+    const enriched = await this.enrichSurveysWithDetails(surveys);
+    return enriched[0];
+  }
+
+  async createSurvey(survey: InsertSurvey): Promise<Survey> {
+    const result = await db.insert(schema.surveys).values(survey).returning();
+    return result[0];
+  }
+
+  async updateSurvey(id: string, updates: Partial<InsertSurvey>): Promise<Survey | undefined> {
+    const result = await db
+      .update(schema.surveys)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.surveys.id, id))
+      .returning();
+    return result[0];
+  }
+
+  // Survey Questions
+  async getSurveyQuestions(surveyId: string): Promise<SurveyQuestion[]> {
+    return await db
+      .select()
+      .from(schema.surveyQuestions)
+      .where(eq(schema.surveyQuestions.surveyId, surveyId))
+      .orderBy(schema.surveyQuestions.orderIndex);
+  }
+
+  async createSurveyQuestion(question: InsertSurveyQuestion): Promise<SurveyQuestion> {
+    const result = await db.insert(schema.surveyQuestions).values(question).returning();
+    return result[0];
+  }
+
+  async updateSurveyQuestion(id: string, updates: Partial<InsertSurveyQuestion>): Promise<SurveyQuestion | undefined> {
+    const result = await db
+      .update(schema.surveyQuestions)
+      .set(updates)
+      .where(eq(schema.surveyQuestions.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteSurveyQuestion(id: string): Promise<boolean> {
+    const result = await db
+      .delete(schema.surveyQuestions)
+      .where(eq(schema.surveyQuestions.id, id))
+      .returning();
+    return result.length > 0;
+  }
+
+  // Survey Responses
+  async getSurveyResponses(surveyId: string): Promise<SurveyResponseWithAnswers[]> {
+    const responses = await db
+      .select()
+      .from(schema.surveyResponses)
+      .where(eq(schema.surveyResponses.surveyId, surveyId))
+      .orderBy(desc(schema.surveyResponses.submittedAt));
+    
+    if (responses.length === 0) return [];
+    
+    const responseIds = responses.map(r => r.id);
+    const answers = await db
+      .select()
+      .from(schema.surveyAnswers)
+      .where(inArray(schema.surveyAnswers.responseId, responseIds));
+    
+    // Get respondent names for non-anonymous responses
+    const respondentIds = responses
+      .filter(r => !r.isAnonymous && r.respondentId)
+      .map(r => r.respondentId as string);
+    
+    const respondents = respondentIds.length > 0 
+      ? await db
+          .select({ id: schema.users.id, name: schema.users.name })
+          .from(schema.users)
+          .where(inArray(schema.users.id, respondentIds))
+      : [];
+    const respondentMap = new Map(respondents.map(r => [r.id, r.name]));
+    
+    const answersByResponse = new Map<string, SurveyAnswer[]>();
+    for (const a of answers) {
+      const existing = answersByResponse.get(a.responseId) || [];
+      existing.push(a);
+      answersByResponse.set(a.responseId, existing);
+    }
+    
+    return responses.map(r => ({
+      ...r,
+      answers: answersByResponse.get(r.id) || [],
+      respondentName: r.isAnonymous ? 'Anonymous' : (r.respondentId ? respondentMap.get(r.respondentId) || 'Unknown' : 'Unknown'),
+    }));
+  }
+
+  async getUserSurveyResponse(surveyId: string, userId: string): Promise<SurveyResponse | undefined> {
+    const result = await db
+      .select()
+      .from(schema.surveyResponses)
+      .where(
+        and(
+          eq(schema.surveyResponses.surveyId, surveyId),
+          eq(schema.surveyResponses.respondentId, userId)
+        )
+      )
+      .limit(1);
+    return result[0];
+  }
+
+  async submitSurveyResponse(response: InsertSurveyResponse, answers: InsertSurveyAnswer[]): Promise<SurveyResponse> {
+    // Create response
+    const [newResponse] = await db.insert(schema.surveyResponses).values(response).returning();
+    
+    // Create answers with the response ID
+    if (answers.length > 0) {
+      const answerValues = answers.map(a => ({
+        ...a,
+        responseId: newResponse.id,
+      }));
+      await db.insert(schema.surveyAnswers).values(answerValues);
+    }
+    
+    return newResponse;
   }
 }
 

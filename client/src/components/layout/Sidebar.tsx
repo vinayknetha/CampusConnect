@@ -13,7 +13,8 @@ import {
   ShieldAlert,
   ChevronsUpDown,
   Check,
-  Megaphone
+  Megaphone,
+  ClipboardList
 } from 'lucide-react';
 import {
   DropdownMenu,
