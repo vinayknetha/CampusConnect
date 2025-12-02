@@ -526,9 +526,20 @@ export default function Attendance() {
 
   const course = courses.find(c => c.id === selectedCourse);
 
+  // DEBUG: Show current role at top of all views
+  console.log('Attendance page - currentRole:', currentRole, 'isStudent:', isStudent, 'isFaculty:', isFaculty);
+
+  // Temporary debug banner - remove after testing
+  const DebugBanner = () => (
+    <div className="bg-yellow-100 border border-yellow-400 text-yellow-800 px-4 py-2 rounded mb-4 text-sm">
+      DEBUG: currentRole="{currentRole}" | isStudent={isStudent ? 'true' : 'false'} | isFaculty={isFaculty ? 'true' : 'false'}
+    </div>
+  );
+
   if (isDeptAdmin && !currentUser?.roles?.includes('faculty')) {
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
+        <DebugBanner />
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-heading font-bold text-foreground">Staff Attendance</h1>
@@ -861,6 +872,7 @@ export default function Attendance() {
   if (isStudent) {
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
+        <DebugBanner />
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-heading font-bold text-foreground">My Attendance</h1>
@@ -1037,6 +1049,7 @@ export default function Attendance() {
 
   // Staff view - shows their own attendance history
   if (isStaff) {
+    // Note: DebugBanner added inside return below
     // Generate mock attendance data for the current month
     const generateAttendanceHistory = () => {
       const today = new Date();
@@ -1086,6 +1099,7 @@ export default function Attendance() {
     
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
+        <DebugBanner />
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-heading font-bold text-foreground">My Attendance</h1>
@@ -1181,6 +1195,7 @@ export default function Attendance() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
+      <DebugBanner />
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-heading font-bold text-foreground">Smart Attendance</h1>
