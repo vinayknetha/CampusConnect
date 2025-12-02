@@ -1,16 +1,45 @@
 import { Switch, Route } from "wouter";
-import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import Login from "@/pages/Login";
+import Dashboard from "@/pages/Dashboard";
+import Attendance from "@/pages/Attendance";
+import Emergency from "@/pages/Emergency";
 import NotFound from "@/pages/not-found";
+import { Layout } from "@/components/layout/Layout";
 
 function Router() {
   return (
     <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
+      <Route path="/login" component={Login} />
+      
+      {/* Protected Routes */}
+      <Route path="/dashboard">
+        <Layout><Dashboard /></Layout>
+      </Route>
+      <Route path="/attendance">
+        <Layout><Attendance /></Layout>
+      </Route>
+      <Route path="/emergency">
+        <Layout><Emergency /></Layout>
+      </Route>
+      <Route path="/courses">
+        {/* Reusing Dashboard for demo as placeholder */}
+        <Layout><Dashboard /></Layout>
+      </Route>
+      <Route path="/departments">
+        <Layout><Dashboard /></Layout>
+      </Route>
+      <Route path="/users">
+        <Layout><Dashboard /></Layout>
+      </Route>
+
+      {/* Default Redirect */}
+      <Route path="/">
+        {(params) => <Login />}
+      </Route>
+
       <Route component={NotFound} />
     </Switch>
   );
@@ -19,10 +48,8 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <Router />
+      <Toaster />
     </QueryClientProvider>
   );
 }
