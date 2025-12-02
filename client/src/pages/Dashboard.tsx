@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useStore, COURSES, RECENT_ATTENDANCE, ALERTS } from '@/lib/store';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -108,6 +109,20 @@ export default function Dashboard() {
   const isStaff = currentRole === 'staff' || (currentUser?.roles?.includes('staff') && !currentUser?.roles?.includes('dept_admin') && !currentUser?.roles?.includes('faculty'));
   const isStudent = currentRole === 'student';
 
+  // Fetch academic settings for displaying current year and semester
+  const { data: settings = {} } = useQuery({
+    queryKey: ['/api/settings'],
+    queryFn: async () => {
+      const res = await fetch('/api/settings');
+      if (!res.ok) return {};
+      return res.json();
+    },
+    staleTime: Infinity,
+  });
+
+  const academicYear = settings.academic_year || new Date().getFullYear().toString();
+  const currentSemester = settings.current_semester || 'Fall';
+
   const currentReport = yearlyReports.find(r => r.year === selectedYear) || yearlyReports[0];
   const previousReport = yearlyReports.find(r => r.year === selectedYear - 1);
 
@@ -127,6 +142,10 @@ export default function Dashboard() {
               Welcome back, {currentUser?.name}. You have 2 classes today.
             </p>
           </div>
+          <Badge variant="outline" className="text-sm px-4 py-2 bg-primary/5 border-primary/20">
+            <Calendar className="w-4 h-4 mr-2 text-primary" />
+            {currentSemester} {academicYear}
+          </Badge>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
@@ -548,13 +567,19 @@ export default function Dashboard() {
           <div>
             <h1 className="text-3xl font-heading font-bold text-foreground">Faculty Dashboard</h1>
             <p className="text-muted-foreground">
-              Welcome back, {currentUser?.name}. Here's your overview for Fall 2024.
+              Welcome back, {currentUser?.name}. Here's your overview.
             </p>
           </div>
-          <Badge variant="outline" className="text-sm px-4 py-2">
-            <Building2 className="w-4 h-4 mr-2" />
-            {currentUser?.dept || 'Department'}
-          </Badge>
+          <div className="flex gap-2">
+            <Badge variant="outline" className="text-sm px-4 py-2 bg-primary/5 border-primary/20">
+              <Calendar className="w-4 h-4 mr-2 text-primary" />
+              {currentSemester} {academicYear}
+            </Badge>
+            <Badge variant="outline" className="text-sm px-4 py-2">
+              <Building2 className="w-4 h-4 mr-2" />
+              {currentUser?.dept || 'Department'}
+            </Badge>
+          </div>
         </div>
 
         {/* Active Alerts Section - At Top */}
