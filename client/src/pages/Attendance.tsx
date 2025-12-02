@@ -83,6 +83,7 @@ export default function Attendance() {
   const { currentUser, currentRole } = useStore();
   const queryClient = useQueryClient();
   const [selectedCourse, setSelectedCourse] = useState('');
+  const [expandedCourse, setExpandedCourse] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('list');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -1768,484 +1769,358 @@ export default function Attendance() {
     );
   }
 
+  const handleCourseCardClick = (courseId: string) => {
+    if (expandedCourse === courseId) {
+      setExpandedCourse(null);
+      setSelectedCourse('');
+    } else {
+      setExpandedCourse(courseId);
+      setSelectedCourse(courseId);
+      setActiveTab('list');
+    }
+  };
+
+  const getCoursePresentCount = (courseId: string) => {
+    return courseAttendance.filter(r => r.courseId === courseId && r.status === 'present').length;
+  };
+
+  const getCourseTotalCount = (courseId: string) => {
+    const courseData = courses.find(c => c.id === courseId);
+    if (!courseData) return 0;
+    return enrolledStudents.length;
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-heading font-bold text-foreground">Smart Attendance</h1>
           <p className="text-muted-foreground">
-            Capture attendance using multiple advanced techniques.
+            Manage attendance for your courses today
           </p>
         </div>
         
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <Select value={selectedCourse} onValueChange={setSelectedCourse}>
-            <SelectTrigger className="w-[250px]" data-testid="select-course">
-              <SelectValue placeholder="Select Course" />
-            </SelectTrigger>
-            <SelectContent>
-              {facultyCourses.map(c => (
-                <SelectItem key={c.id} value={c.id}>{c.code} - {c.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-muted-foreground" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="px-3 py-2 border rounded-md text-sm"
-              data-testid="input-date-faculty"
-            />
-          </div>
+        <div className="flex items-center gap-2">
+          <Calendar className="w-4 h-4 text-muted-foreground" />
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="px-3 py-2 border rounded-md text-sm bg-background"
+            data-testid="input-date-faculty"
+          />
         </div>
       </div>
 
-      <Tabs defaultValue="qr" value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-5 mb-8">
-          <TabsTrigger value="qr" className="gap-2"><QrCode className="w-4 h-4" /> QR Code</TabsTrigger>
-          <TabsTrigger value="geo" className="gap-2"><MapPin className="w-4 h-4" /> Geofence</TabsTrigger>
-          <TabsTrigger value="list" className="gap-2"><ListChecks className="w-4 h-4" /> Live List</TabsTrigger>
-          <TabsTrigger value="kiosk" className="gap-2"><MonitorPlay className="w-4 h-4" /> Kiosk Mode</TabsTrigger>
-          <TabsTrigger value="swipe" className="gap-2"><Smartphone className="w-4 h-4" /> Swipe</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="qr" className="space-y-4 animate-in zoom-in-95 duration-300">
-          {!activeSession ? (
-            // No active session - show start button
-            <div className="max-w-lg mx-auto text-center py-12">
-              <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-primary/10 flex items-center justify-center">
-                <QrCode className="w-12 h-12 text-primary" />
-              </div>
-              <h2 className="text-2xl font-bold font-heading mb-3">Start QR Attendance Session</h2>
-              <p className="text-muted-foreground mb-8">
-                Generate a dynamic QR code for students to scan and mark their attendance. 
-                The code refreshes every 30 seconds to prevent sharing.
-              </p>
-              {sessionError && (
-                <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/50 rounded-lg text-red-600 dark:text-red-400 text-sm flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  {sessionError}
-                </div>
-              )}
-              <Button 
-                size="lg" 
-                className="h-14 px-8 text-lg gap-3"
-                onClick={handleStartSession}
-                disabled={sessionLoading || !selectedCourse}
-                data-testid="button-start-session"
-              >
-                {sessionLoading ? (
-                  <>
-                    <RefreshCw className="w-5 h-5 animate-spin" />
-                    Starting...
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-5 h-5" />
-                    Start Attendance Session
-                  </>
-                )}
-              </Button>
-              {!selectedCourse && (
-                <p className="text-sm text-amber-600 mt-3">Please select a course first</p>
-              )}
-            </div>
-          ) : (
-            // Active session - show QR code
-            <div 
-              ref={qrContainerRef}
+      {facultyCourses.length === 0 ? (
+        <Card className="p-12 text-center">
+          <BookOpen className="w-12 h-12 mx-auto mb-4 text-muted-foreground/40" />
+          <h3 className="text-lg font-semibold mb-2">No Courses Assigned</h3>
+          <p className="text-muted-foreground">You don't have any courses assigned yet.</p>
+        </Card>
+      ) : (
+        <div className="grid gap-4">
+          {facultyCourses.map((courseItem) => (
+            <Card 
+              key={courseItem.id}
               className={cn(
-                "grid md:grid-cols-2 gap-8 items-center",
-                isFullscreen && "flex flex-col justify-center items-center bg-white dark:bg-gray-900 p-8 min-h-screen"
+                "transition-all duration-300 cursor-pointer",
+                expandedCourse === courseItem.id 
+                  ? "ring-2 ring-primary shadow-lg" 
+                  : "hover:shadow-md hover:border-primary/50"
               )}
+              data-testid={`course-card-${courseItem.id}`}
             >
-              <Card className={cn(
-                "border-2 border-primary/20 shadow-xl shadow-primary/5",
-                isFullscreen && "border-none shadow-none bg-transparent max-w-2xl"
-              )}>
-                <CardHeader className="text-center pb-2">
-                  <div className="flex items-center justify-center gap-2 mb-2">
-                    <span className="relative flex h-3 w-3">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
-                    </span>
-                    <span className="text-sm font-medium text-green-600 dark:text-green-400">Session Active</span>
-                  </div>
-                  <CardTitle className={cn("text-primary", isFullscreen && "text-3xl")}>
-                    {course ? `${course.code} - ${course.name}` : 'Scan to Check In'}
-                  </CardTitle>
-                  <CardDescription className={isFullscreen ? "text-lg" : ""}>
-                    Scan with your phone to mark attendance
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col items-center pb-8">
-                  <div className={cn(
-                    "bg-white p-4 rounded-xl shadow-inner border mb-4 relative",
-                    isFullscreen && "p-8 shadow-2xl"
-                  )}>
-                    {qrCodeDataUrl ? (
-                      <img 
-                        src={qrCodeDataUrl} 
-                        alt="Attendance QR Code"
-                        className={cn(
-                          "rounded-lg",
-                          isFullscreen ? "w-96 h-96" : "w-64 h-64"
+              <CardHeader 
+                className="cursor-pointer"
+                onClick={() => handleCourseCardClick(courseItem.id)}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center">
+                      <BookOpen className="w-6 h-6 text-primary" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-lg">{courseItem.code} - {courseItem.name}</CardTitle>
+                      <CardDescription className="flex items-center gap-3 mt-1">
+                        {courseItem.schedule && (
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {courseItem.schedule}
+                          </span>
                         )}
-                        data-testid="img-qr-code"
-                      />
-                    ) : (
-                      <div className={cn(
-                        "flex items-center justify-center bg-muted rounded-lg",
-                        isFullscreen ? "w-96 h-96" : "w-64 h-64"
-                      )}>
-                        <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
+                        {courseItem.room && (
+                          <span className="flex items-center gap-1">
+                            <MapPin className="w-3 h-3" />
+                            {courseItem.room}{courseItem.building && `, ${courseItem.building}`}
+                          </span>
+                        )}
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    {expandedCourse === courseItem.id && (
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                          {stats.present} Present
+                        </Badge>
+                        <Badge variant="outline" className="bg-gray-50 text-gray-700 border-gray-200">
+                          {stats.pending} Pending
+                        </Badge>
                       </div>
                     )}
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <div className={cn(
-                      "flex items-center gap-2 px-3 py-1.5 rounded-full",
-                      countdown <= 5 
-                        ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" 
-                        : "bg-muted text-muted-foreground"
-                    )}>
-                      <RefreshCw className={cn("w-3 h-3", countdown <= 5 && "animate-spin")} /> 
-                      Refreshing in {countdown}s
-                    </div>
-                  </div>
-                  {isFullscreen && (
-                    <div className="flex gap-3 mt-6">
-                      <Button 
-                        variant="outline" 
-                        size="lg" 
-                        className="gap-2"
-                        onClick={handleFullscreen}
-                        data-testid="button-exit-fullscreen"
-                      >
-                        <Minimize2 className="w-5 h-5" />
-                        Exit Full Screen
-                      </Button>
-                      <Button 
-                        variant="destructive" 
-                        size="lg" 
-                        className="gap-2"
-                        onClick={handleEndSession}
-                        data-testid="button-end-session-fullscreen"
-                      >
-                        <Square className="w-4 h-4" />
-                        End Session
-                      </Button>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-              {!isFullscreen && (
-                <div className="space-y-6">
-                  <h3 className="text-2xl font-bold font-heading">How it works</h3>
-                  <ol className="space-y-4 list-decimal list-inside text-muted-foreground">
-                    <li className="pl-2">Project this screen on the classroom projector.</li>
-                    <li className="pl-2">Students open the Campus One app on their phones.</li>
-                    <li className="pl-2">They scan the QR code to mark themselves present instantly.</li>
-                    <li className="pl-2">Code changes every 30 seconds to prevent sharing.</li>
-                  </ol>
-                  <div className="flex gap-3">
-                    <Button 
-                      className="flex-1 h-12 text-lg gap-2" 
-                      size="lg" 
-                      onClick={handleFullscreen}
-                      data-testid="button-fullscreen"
-                    >
-                      <Maximize2 className="w-5 h-5" />
-                      Full Screen
-                    </Button>
-                    <Button 
-                      variant="destructive" 
-                      className="h-12 px-6 gap-2" 
-                      size="lg"
-                      onClick={handleEndSession}
-                      disabled={closeSessionMutation.isPending}
-                      data-testid="button-end-session"
-                    >
-                      <Square className="w-4 h-4" />
-                      End Session
-                    </Button>
-                  </div>
-                  <div className="p-4 bg-muted/50 rounded-lg border">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">Session started:</span>
-                      <span className="font-medium">
-                        {activeSession.startsAt ? new Date(activeSession.startsAt).toLocaleTimeString() : 'Just now'}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-sm mt-2">
-                      <span className="text-muted-foreground">Students checked in:</span>
-                      <span className="font-medium text-green-600">{stats.present}</span>
-                    </div>
+                    <ChevronRight className={cn(
+                      "w-5 h-5 text-muted-foreground transition-transform duration-200",
+                      expandedCourse === courseItem.id && "rotate-90"
+                    )} />
                   </div>
                 </div>
-              )}
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="geo" className="animate-in zoom-in-95 duration-300">
-          <div className="grid md:grid-cols-3 gap-6">
-            <Card className="md:col-span-2 bg-muted/30 border-dashed border-2 relative overflow-hidden group">
-              <div className="absolute inset-0 bg-[url('https://api.mapbox.com/styles/v1/mapbox/streets-v11/static/-122.4241,37.78,14.25,0,0/600x600?access_token=pk.eyJ1IjoicmVwbGl0IiwiYSI6ImNsZ2w1Ym42YTA0NjUzZm90cHo3b3l1bCJ9.m2hV-tS_B_9W8F_p9j_k_Q')] bg-cover opacity-20 group-hover:opacity-30 transition-opacity" />
-              <CardContent className="flex flex-col items-center justify-center h-[400px] relative z-10">
-                <div className="w-32 h-32 rounded-full bg-blue-500/20 border-4 border-blue-500 animate-pulse flex items-center justify-center">
-                  <MapPin className="w-12 h-12 text-blue-600" />
-                </div>
-                <h3 className="mt-6 text-xl font-bold text-foreground">Geofence Active</h3>
-                <p className="text-muted-foreground">Radius: 50 meters around {course?.room}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Live Status</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="text-center p-4 bg-green-100 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-900/50">
-                  <div className="text-3xl font-bold text-green-700 dark:text-green-400">42</div>
-                  <div className="text-sm text-green-600 dark:text-green-500">Students Inside Zone</div>
-                </div>
-                <div className="text-center p-4 bg-amber-100 dark:bg-amber-900/20 rounded-lg border border-amber-200 dark:border-amber-900/50">
-                  <div className="text-3xl font-bold text-amber-700 dark:text-amber-400">3</div>
-                  <div className="text-sm text-amber-600 dark:text-amber-500">Verifying Location...</div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
 
-        <TabsContent value="list" className="animate-in zoom-in-95 duration-300">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <Card className="bg-card">
-              <CardContent className="p-4 text-center">
-                <div className="text-3xl font-bold text-foreground">{stats.total}</div>
-                <div className="text-sm text-muted-foreground">Total Students</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-900/50">
-              <CardContent className="p-4 text-center">
-                <div className="text-3xl font-bold text-green-700 dark:text-green-400">{stats.present}</div>
-                <div className="text-sm text-green-600 dark:text-green-500">Present</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/50">
-              <CardContent className="p-4 text-center">
-                <div className="text-3xl font-bold text-red-700 dark:text-red-400">{stats.absent}</div>
-                <div className="text-sm text-red-600 dark:text-red-500">Absent</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700">
-              <CardContent className="p-4 text-center">
-                <div className="text-3xl font-bold text-gray-700 dark:text-gray-300">{stats.pending}</div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">Pending</div>
-              </CardContent>
-            </Card>
-          </div>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle>Live Attendance List</CardTitle>
-                <CardDescription>
-                  {course ? (
-                    <span className="flex flex-col gap-0.5">
-                      <span>{course.code} - {course.name}</span>
-                      {(course.schedule || course.room) && (
-                        <span className="text-xs flex items-center gap-2">
-                          {course.schedule && <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{course.schedule}</span>}
-                          {course.room && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{course.room}{course.building && `, ${course.building}`}</span>}
-                        </span>
-                      )}
-                    </span>
-                  ) : 'Select a course to view enrolled students'}
-                </CardDescription>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button 
-                  variant="default" 
-                  size="sm" 
-                  className="gap-2 bg-green-600 hover:bg-green-700"
-                  onClick={handleMarkAllPresent}
-                  disabled={attendees.length === 0}
-                  data-testid="button-mark-all-present-faculty"
-                >
-                  <CheckCircle2 className="w-4 h-4" /> Mark All Present
-                </Button>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  className="gap-2"
-                  onClick={() => queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] })}
-                >
-                  <RefreshCw className="w-4 h-4" /> Sync
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {loadingStudents ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin" />
-                  Loading students...
-                </div>
-              ) : attendees.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <Users className="w-12 h-12 mx-auto mb-4 opacity-40" />
-                  <p>{selectedCourse ? 'No students enrolled in this course' : 'Select a course to view enrolled students'}</p>
-                </div>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Student</TableHead>
-                      <TableHead>Title</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Attending</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {attendees.map((student) => (
-                      <TableRow key={student.id} data-testid={`row-student-${student.id}`}>
-                        <TableCell className="font-medium">
-                          <div className="flex items-center gap-3">
-                            {student.avatar ? (
-                              <img src={student.avatar} className="w-9 h-9 rounded-full" alt={student.name} />
-                            ) : (
-                              <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center">
-                                <span className="text-sm font-medium text-primary">
-                                  {student.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
-                                </span>
-                              </div>
-                            )}
-                            <div>
-                              <p className="font-medium">{student.name}</p>
-                              <p className="text-xs text-muted-foreground">{student.email}</p>
+              <AnimatePresence>
+                {expandedCourse === courseItem.id && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.3 }}
+                    className="overflow-hidden"
+                  >
+                    <CardContent className="pt-0 border-t">
+                      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full mt-4">
+                        <TabsList className="grid w-full grid-cols-3 mb-6">
+                          <TabsTrigger value="list" className="gap-2"><ListChecks className="w-4 h-4" /> Live List</TabsTrigger>
+                          <TabsTrigger value="qr" className="gap-2"><QrCode className="w-4 h-4" /> QR Code</TabsTrigger>
+                          <TabsTrigger value="geo" className="gap-2"><MapPin className="w-4 h-4" /> Geofence</TabsTrigger>
+                        </TabsList>
+
+                        <TabsContent value="list" className="animate-in zoom-in-95 duration-300">
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                            <div className="bg-card rounded-lg border p-3 text-center">
+                              <div className="text-2xl font-bold text-foreground">{stats.total}</div>
+                              <div className="text-xs text-muted-foreground">Total</div>
+                            </div>
+                            <div className="bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-900/50 p-3 text-center">
+                              <div className="text-2xl font-bold text-green-700 dark:text-green-400">{stats.present}</div>
+                              <div className="text-xs text-green-600 dark:text-green-500">Present</div>
+                            </div>
+                            <div className="bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-200 dark:border-red-900/50 p-3 text-center">
+                              <div className="text-2xl font-bold text-red-700 dark:text-red-400">{stats.absent}</div>
+                              <div className="text-xs text-red-600 dark:text-red-500">Absent</div>
+                            </div>
+                            <div className="bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-center">
+                              <div className="text-2xl font-bold text-gray-700 dark:text-gray-300">{stats.pending}</div>
+                              <div className="text-xs text-gray-600 dark:text-gray-400">Pending</div>
                             </div>
                           </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-xs">
-                            {student.title || 'Student'}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <span className={cn(
-                            "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize",
-                            student.status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-                            student.status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-                            student.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
-                          )}>
-                            {student.status}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <span className={cn(
-                            "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium",
-                            student.studentIntent === 'attending' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-                            student.studentIntent === 'not_attending' && "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
-                            student.studentIntent === 'undecided' && "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
-                          )}>
-                            {student.studentIntent === 'attending' ? 'Yes' : 
-                             student.studentIntent === 'not_attending' ? 'Maybe Not' : 
-                             '—'}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
+                          
+                          <div className="flex items-center justify-end gap-2 mb-4">
                             <Button 
+                              variant="default" 
                               size="sm" 
-                              variant={student.status === 'present' ? 'default' : 'ghost'}
-                              className={cn(
-                                "h-8 w-8 p-0",
-                                student.status === 'present' 
-                                  ? "bg-green-600 hover:bg-green-700 text-white" 
-                                  : "hover:bg-green-100 hover:text-green-600"
-                              )}
-                              onClick={() => handleMarkAttendance(student.id, 'present')}
-                              data-testid={`button-present-${student.id}`}
+                              className="gap-2 bg-green-600 hover:bg-green-700"
+                              onClick={handleMarkAllPresent}
+                              disabled={attendees.length === 0}
+                              data-testid="button-mark-all-present-faculty"
                             >
-                              <CheckCircle2 className="w-4 h-4" />
+                              <CheckCircle2 className="w-4 h-4" /> Mark All Present
                             </Button>
                             <Button 
+                              variant="outline" 
                               size="sm" 
-                              variant={student.status === 'absent' ? 'default' : 'ghost'}
-                              className={cn(
-                                "h-8 w-8 p-0",
-                                student.status === 'absent' 
-                                  ? "bg-red-600 hover:bg-red-700 text-white" 
-                                  : "hover:bg-red-100 hover:text-red-600"
-                              )}
-                              onClick={() => handleMarkAttendance(student.id, 'absent')}
-                              data-testid={`button-absent-${student.id}`}
+                              className="gap-2"
+                              onClick={() => queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] })}
                             >
-                              <XCircle className="w-4 h-4" />
+                              <RefreshCw className="w-4 h-4" /> Sync
                             </Button>
                           </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
 
-        <TabsContent value="kiosk" className="animate-in zoom-in-95 duration-300">
-          <div className="grid md:grid-cols-2 gap-8">
-            <Card className="bg-black text-white overflow-hidden border-none shadow-2xl">
-              <CardContent className="p-0 relative h-[400px] flex items-center justify-center bg-neutral-900">
-                <Camera className="w-16 h-16 text-neutral-700" />
-                <div className="absolute top-4 right-4 flex items-center gap-2 bg-black/50 backdrop-blur px-3 py-1 rounded-full text-xs font-mono text-green-400">
-                  <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                  LIVE FEED
-                </div>
-                
-                <div className="absolute w-48 h-48 border-2 border-green-500/50 rounded-lg flex flex-col items-center justify-end pb-2">
-                  <div className="bg-green-500 text-black text-xs font-bold px-2 py-0.5 rounded">
-                    MATCH: 98%
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter className="bg-neutral-800 p-4 flex justify-between items-center">
-                <span className="text-sm text-neutral-400">Camera: Front Facing 1</span>
-                <Button variant="secondary" size="sm">Switch Camera</Button>
-              </CardFooter>
+                          {loadingStudents ? (
+                            <div className="text-center py-8 text-muted-foreground">
+                              <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin" />
+                              Loading students...
+                            </div>
+                          ) : attendees.length === 0 ? (
+                            <div className="text-center py-8 text-muted-foreground">
+                              <Users className="w-12 h-12 mx-auto mb-4 opacity-40" />
+                              <p>No students enrolled in this course</p>
+                            </div>
+                          ) : (
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>Student</TableHead>
+                                  <TableHead>Status</TableHead>
+                                  <TableHead>Attending</TableHead>
+                                  <TableHead className="text-right">Actions</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {attendees.map((student) => (
+                                  <TableRow key={student.id} data-testid={`row-student-${student.id}`}>
+                                    <TableCell className="font-medium">
+                                      <div className="flex items-center gap-3">
+                                        {student.avatar ? (
+                                          <img src={student.avatar} className="w-8 h-8 rounded-full" alt={student.name} />
+                                        ) : (
+                                          <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+                                            <span className="text-xs font-medium text-primary">
+                                              {student.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                                            </span>
+                                          </div>
+                                        )}
+                                        <span className="text-sm">{student.name}</span>
+                                      </div>
+                                    </TableCell>
+                                    <TableCell>
+                                      <span className={cn(
+                                        "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium capitalize",
+                                        student.status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                                        student.status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+                                        student.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
+                                      )}>
+                                        {student.status}
+                                      </span>
+                                    </TableCell>
+                                    <TableCell>
+                                      <span className={cn(
+                                        "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium",
+                                        student.studentIntent === 'attending' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                                        student.studentIntent === 'not_attending' && "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
+                                        student.studentIntent === 'undecided' && "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
+                                      )}>
+                                        {student.studentIntent === 'attending' ? 'Yes' : 
+                                         student.studentIntent === 'not_attending' ? 'Maybe Not' : '—'}
+                                      </span>
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                      <div className="flex items-center justify-end gap-1">
+                                        <Button 
+                                          size="sm" 
+                                          variant={student.status === 'present' ? 'default' : 'ghost'}
+                                          className={cn(
+                                            "h-7 w-7 p-0",
+                                            student.status === 'present' 
+                                              ? "bg-green-600 hover:bg-green-700 text-white" 
+                                              : "hover:bg-green-100 hover:text-green-600"
+                                          )}
+                                          onClick={() => handleMarkAttendance(student.id, 'present')}
+                                          data-testid={`button-present-${student.id}`}
+                                        >
+                                          <CheckCircle2 className="w-4 h-4" />
+                                        </Button>
+                                        <Button 
+                                          size="sm" 
+                                          variant={student.status === 'absent' ? 'default' : 'ghost'}
+                                          className={cn(
+                                            "h-7 w-7 p-0",
+                                            student.status === 'absent' 
+                                              ? "bg-red-600 hover:bg-red-700 text-white" 
+                                              : "hover:bg-red-100 hover:text-red-600"
+                                          )}
+                                          onClick={() => handleMarkAttendance(student.id, 'absent')}
+                                          data-testid={`button-absent-${student.id}`}
+                                        >
+                                          <XCircle className="w-4 h-4" />
+                                        </Button>
+                                      </div>
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          )}
+                        </TabsContent>
+
+                        <TabsContent value="qr" className="space-y-4 animate-in zoom-in-95 duration-300">
+                          {!activeSession ? (
+                            <div className="text-center py-8">
+                              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
+                                <QrCode className="w-8 h-8 text-primary" />
+                              </div>
+                              <h3 className="text-lg font-bold mb-2">Start QR Attendance</h3>
+                              <p className="text-sm text-muted-foreground mb-4">
+                                Generate a QR code for students to scan
+                              </p>
+                              {sessionError && (
+                                <div className="mb-4 p-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/50 rounded-lg text-red-600 dark:text-red-400 text-xs flex items-center gap-2 max-w-xs mx-auto">
+                                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                                  {sessionError}
+                                </div>
+                              )}
+                              <Button 
+                                className="gap-2"
+                                onClick={handleStartSession}
+                                disabled={sessionLoading}
+                                data-testid="button-start-session"
+                              >
+                                {sessionLoading ? (
+                                  <><RefreshCw className="w-4 h-4 animate-spin" /> Starting...</>
+                                ) : (
+                                  <><Play className="w-4 h-4" /> Start Session</>
+                                )}
+                              </Button>
+                            </div>
+                          ) : (
+                            <div ref={qrContainerRef} className="flex flex-col items-center">
+                              <div className="flex items-center gap-2 mb-3">
+                                <span className="relative flex h-2 w-2">
+                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                                </span>
+                                <span className="text-xs font-medium text-green-600">Session Active</span>
+                              </div>
+                              <div className="bg-white p-3 rounded-xl shadow-inner border mb-3">
+                                {qrCodeDataUrl ? (
+                                  <img src={qrCodeDataUrl} alt="QR Code" className="w-48 h-48 rounded-lg" data-testid="img-qr-code" />
+                                ) : (
+                                  <div className="w-48 h-48 flex items-center justify-center bg-muted rounded-lg">
+                                    <RefreshCw className="w-6 h-6 animate-spin text-muted-foreground" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className={cn(
+                                "flex items-center gap-2 px-3 py-1 rounded-full text-xs mb-4",
+                                countdown <= 5 ? "bg-amber-100 text-amber-700" : "bg-muted text-muted-foreground"
+                              )}>
+                                <RefreshCw className={cn("w-3 h-3", countdown <= 5 && "animate-spin")} />
+                                Refreshing in {countdown}s
+                              </div>
+                              <div className="flex gap-2">
+                                <Button variant="outline" size="sm" className="gap-1" onClick={handleFullscreen}>
+                                  <Maximize2 className="w-4 h-4" /> Fullscreen
+                                </Button>
+                                <Button variant="destructive" size="sm" className="gap-1" onClick={handleEndSession} disabled={closeSessionMutation.isPending}>
+                                  <Square className="w-3 h-3" /> End
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </TabsContent>
+
+                        <TabsContent value="geo" className="animate-in zoom-in-95 duration-300">
+                          <div className="text-center py-8">
+                            <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-blue-500/20 border-2 border-blue-500 animate-pulse flex items-center justify-center">
+                              <MapPin className="w-8 h-8 text-blue-600" />
+                            </div>
+                            <h3 className="text-lg font-bold text-foreground">Geofence Mode</h3>
+                            <p className="text-sm text-muted-foreground mt-1">
+                              Automatically marks students present when they enter the classroom zone
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-2">
+                              Radius: 50 meters around {course?.room || 'classroom'}
+                            </p>
+                          </div>
+                        </TabsContent>
+                      </Tabs>
+                    </CardContent>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Recent Scans</CardTitle>
-                <CardDescription>Students recognized by facial ID</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="text-center py-8 text-muted-foreground">
-                  <Camera className="w-12 h-12 mx-auto mb-4 opacity-40" />
-                  <p>No recent scans</p>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="swipe" className="animate-in zoom-in-95 duration-300">
-          <div className="flex flex-col items-center max-w-md mx-auto pt-8">
-            <h2 className="text-2xl font-heading font-bold mb-6 text-center">Review Pending Attendance</h2>
-            <div className="flex flex-col items-center justify-center h-[300px] text-center space-y-4">
-              <div className="w-16 h-16 bg-muted text-muted-foreground rounded-full flex items-center justify-center">
-                <Users className="w-8 h-8" />
-              </div>
-              <h3 className="text-xl font-bold">No Students to Review</h3>
-              <p className="text-muted-foreground">Select a course with enrolled students to use swipe mode.</p>
-            </div>
-          </div>
-        </TabsContent>
-      </Tabs>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
