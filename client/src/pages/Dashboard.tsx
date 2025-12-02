@@ -319,20 +319,38 @@ export default function Dashboard() {
     URL.revokeObjectURL(url);
   };
 
-  // Calculate overall student attendance stats (only finalized records)
-  const studentStats = useMemo(() => {
-    const finalizedRecords = studentAttendance.filter((r: any) => 
-      r.status === 'present' || r.status === 'absent'
-    );
-    const total = finalizedRecords.length;
-    const present = finalizedRecords.filter((r: any) => r.status === 'present').length;
-    const absent = finalizedRecords.filter((r: any) => r.status === 'absent').length;
-    return { total, present, absent };
-  }, [studentAttendance]);
+  // Calculate current semester student attendance stats (only finalized records from active courses)
+  const currentSemesterStats = useMemo(() => {
+    const activeCourseTotals = activeCourses.reduce((acc, course) => {
+      acc.total += course.totalClasses;
+      acc.present += course.presentCount;
+      acc.absent += course.absentCount;
+      acc.hours += course.totalHours;
+      acc.attendedHours += course.attendedHours;
+      return acc;
+    }, { total: 0, present: 0, absent: 0, hours: 0, attendedHours: 0 });
+    return activeCourseTotals;
+  }, [activeCourses]);
 
-  const attendanceRate = studentStats.total > 0 
-    ? Math.round((studentStats.present / studentStats.total) * 100) 
+  const currentSemesterRate = currentSemesterStats.total > 0 
+    ? Math.round((currentSemesterStats.present / currentSemesterStats.total) * 100) 
     : 100;
+
+  // Calculate past semester stats grouped by semester
+  const pastSemesterStats = useMemo(() => {
+    const statsMap = new Map<string, { total: number; present: number; absent: number; rate: number }>();
+    pastCoursesBySemester.forEach(([semester, semesterCourses]) => {
+      const totals = semesterCourses.reduce((acc, course) => {
+        acc.total += course.totalClasses;
+        acc.present += course.presentCount;
+        acc.absent += course.absentCount;
+        return acc;
+      }, { total: 0, present: 0, absent: 0 });
+      const rate = totals.total > 0 ? Math.round((totals.present / totals.total) * 100) : 100;
+      statsMap.set(semester, { ...totals, rate });
+    });
+    return statsMap;
+  }, [pastCoursesBySemester]);
 
   const currentReport = yearlyReports.find(r => r.year === selectedYear) || yearlyReports[0];
   const previousReport = yearlyReports.find(r => r.year === selectedYear - 1);
@@ -372,7 +390,7 @@ export default function Dashboard() {
           </div>
           <Badge variant="outline" className="text-sm px-4 py-2 bg-primary/5 border-primary/20">
             <Calendar className="w-4 h-4 mr-2 text-primary" />
-            {currentSemester} {academicYear}
+            {currentSemester}
           </Badge>
         </div>
 
@@ -383,29 +401,29 @@ export default function Dashboard() {
               <CalendarCheck className="h-4 w-4 text-green-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{attendanceRate}%</div>
+              <div className="text-2xl font-bold">{currentSemesterRate}%</div>
               <p className="text-xs text-muted-foreground">
-                {attendanceRate >= 90 ? 'You are doing great!' : attendanceRate >= 75 ? 'Keep it up!' : 'Attendance needs improvement'}
+                {currentSemesterRate >= 90 ? 'You are doing great!' : currentSemesterRate >= 75 ? 'Keep it up!' : 'Attendance needs improvement'}
               </p>
             </CardContent>
           </Card>
           <Card className="border-l-4 border-l-blue-500">
              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Days Present</CardTitle>
+              <CardTitle className="text-sm font-medium">Classes Present</CardTitle>
               <CalendarCheck className="h-4 w-4 text-blue-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{studentStats.present}</div>
-              <p className="text-xs text-muted-foreground">Out of {studentStats.total} classes</p>
+              <div className="text-2xl font-bold">{currentSemesterStats.present}</div>
+              <p className="text-xs text-muted-foreground">Out of {currentSemesterStats.total} classes this semester</p>
             </CardContent>
           </Card>
           <Card className="border-l-4 border-l-red-500">
              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Days Absent</CardTitle>
+              <CardTitle className="text-sm font-medium">Classes Absent</CardTitle>
               <AlertTriangle className="h-4 w-4 text-red-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-red-600">{studentStats.absent}</div>
+              <div className="text-2xl font-bold text-red-600">{currentSemesterStats.absent}</div>
               <p className="text-xs text-muted-foreground">This semester</p>
             </CardContent>
           </Card>
@@ -545,6 +563,21 @@ export default function Dashboard() {
                             <span className="text-sm text-muted-foreground">
                               {semesterCourses.length} course{semesterCourses.length !== 1 ? 's' : ''}
                             </span>
+                            {pastSemesterStats.get(semester) && (
+                              <div className="flex items-center gap-2 text-xs">
+                                <span className="text-muted-foreground">•</span>
+                                <span className={cn(
+                                  "font-semibold",
+                                  (pastSemesterStats.get(semester)?.rate || 0) >= 90 ? "text-green-600" :
+                                  (pastSemesterStats.get(semester)?.rate || 0) >= 75 ? "text-amber-600" : "text-red-600"
+                                )}>
+                                  {pastSemesterStats.get(semester)?.rate}% attendance
+                                </span>
+                                <span className="text-muted-foreground">
+                                  ({pastSemesterStats.get(semester)?.present}/{pastSemesterStats.get(semester)?.total} classes)
+                                </span>
+                              </div>
+                            )}
                           </div>
                           <ChevronDown className={cn(
                             "w-5 h-5 text-muted-foreground transition-transform duration-200",
