@@ -336,6 +336,7 @@ export const buildings = pgTable("buildings", {
   code: text("code").notNull().unique(),
   address: text("address"),
   floors: integer("floors"),
+  classrooms: integer("classrooms"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

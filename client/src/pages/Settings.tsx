@@ -82,6 +82,7 @@ export default function Settings() {
   const [newBuildingCode, setNewBuildingCode] = useState('');
   const [newBuildingAddress, setNewBuildingAddress] = useState('');
   const [newBuildingFloors, setNewBuildingFloors] = useState('');
+  const [newBuildingClassrooms, setNewBuildingClassrooms] = useState('');
   
   const [editingBuilding, setEditingBuilding] = useState<Building | null>(null);
   
@@ -206,6 +207,7 @@ export default function Settings() {
       setNewBuildingCode('');
       setNewBuildingAddress('');
       setNewBuildingFloors('');
+      setNewBuildingClassrooms('');
       toast({ title: 'Building added', description: 'The building has been added successfully.' });
     },
     onError: () => {
@@ -282,6 +284,7 @@ export default function Settings() {
       code: newBuildingCode.trim(),
       address: newBuildingAddress.trim() || undefined,
       floors: newBuildingFloors ? parseInt(newBuildingFloors) : undefined,
+      classrooms: newBuildingClassrooms ? parseInt(newBuildingClassrooms) : undefined,
     });
   };
 
@@ -679,16 +682,29 @@ export default function Settings() {
                               onChange={(e) => setNewBuildingAddress(e.target.value)}
                             />
                           </div>
-                          <div className="space-y-2">
-                            <Label htmlFor="building-floors">Number of Floors (Optional)</Label>
-                            <Input
-                              id="building-floors"
-                              type="number"
-                              data-testid="input-building-floors"
-                              placeholder="e.g., 5"
-                              value={newBuildingFloors}
-                              onChange={(e) => setNewBuildingFloors(e.target.value)}
-                            />
+                          <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                              <Label htmlFor="building-floors">Number of Floors</Label>
+                              <Input
+                                id="building-floors"
+                                type="number"
+                                data-testid="input-building-floors"
+                                placeholder="e.g., 5"
+                                value={newBuildingFloors}
+                                onChange={(e) => setNewBuildingFloors(e.target.value)}
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor="building-classrooms">Teaching Classrooms</Label>
+                              <Input
+                                id="building-classrooms"
+                                type="number"
+                                data-testid="input-building-classrooms"
+                                placeholder="e.g., 20"
+                                value={newBuildingClassrooms}
+                                onChange={(e) => setNewBuildingClassrooms(e.target.value)}
+                              />
+                            </div>
                           </div>
                         </div>
                         <DialogFooter>
@@ -751,14 +767,19 @@ export default function Settings() {
                                 </Button>
                               </div>
                             </div>
-                            {(building.address || building.floors) && (
+                            {(building.address || building.floors || building.classrooms) && (
                               <div className="mt-3 pt-3 border-t space-y-1">
                                 {building.address && (
                                   <p className="text-sm text-muted-foreground">{building.address}</p>
                                 )}
-                                {building.floors && (
-                                  <p className="text-sm text-muted-foreground">{building.floors} floors</p>
-                                )}
+                                <div className="flex gap-4 text-sm text-muted-foreground">
+                                  {building.floors && (
+                                    <span>{building.floors} floors</span>
+                                  )}
+                                  {building.classrooms && (
+                                    <span>{building.classrooms} classrooms</span>
+                                  )}
+                                </div>
                               </div>
                             )}
                             <div className="mt-2 flex items-center gap-2">
@@ -813,15 +834,27 @@ export default function Settings() {
                       onChange={(e) => setEditingBuilding({ ...editingBuilding, address: e.target.value })}
                     />
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="edit-building-floors">Number of Floors</Label>
-                    <Input
-                      id="edit-building-floors"
-                      type="number"
-                      data-testid="input-edit-building-floors"
-                      value={editingBuilding.floors || ''}
-                      onChange={(e) => setEditingBuilding({ ...editingBuilding, floors: parseInt(e.target.value) || undefined })}
-                    />
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-building-floors">Number of Floors</Label>
+                      <Input
+                        id="edit-building-floors"
+                        type="number"
+                        data-testid="input-edit-building-floors"
+                        value={editingBuilding.floors || ''}
+                        onChange={(e) => setEditingBuilding({ ...editingBuilding, floors: parseInt(e.target.value) || undefined })}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-building-classrooms">Teaching Classrooms</Label>
+                      <Input
+                        id="edit-building-classrooms"
+                        type="number"
+                        data-testid="input-edit-building-classrooms"
+                        value={editingBuilding.classrooms || ''}
+                        onChange={(e) => setEditingBuilding({ ...editingBuilding, classrooms: parseInt(e.target.value) || undefined })}
+                      />
+                    </div>
                   </div>
                   <div className="flex items-center space-x-2">
                     <Switch
@@ -845,6 +878,7 @@ export default function Settings() {
                         code: editingBuilding.code,
                         address: editingBuilding.address,
                         floors: editingBuilding.floors,
+                        classrooms: editingBuilding.classrooms,
                         isActive: editingBuilding.isActive,
                       });
                     }
