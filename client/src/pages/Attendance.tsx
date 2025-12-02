@@ -10,7 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { 
   MapPin, QrCode, ListChecks, MonitorPlay, Smartphone, 
   CheckCircle2, XCircle, UserCheck, UserX, RefreshCw, Camera,
-  Users, Calendar, Clock, Building2, Maximize2, Minimize2, Play, Square, AlertCircle
+  Users, Calendar, Clock, Building2, Maximize2, Minimize2, Play, Square, AlertCircle,
+  ChevronLeft, ChevronRight, BookOpen
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -988,8 +989,34 @@ export default function Attendance() {
     const today = new Date().toISOString().split('T')[0];
     const pastAttendance = studentAttendanceHistory
       .filter(r => !r.markedAt.startsWith(today))
-      .sort((a, b) => new Date(b.markedAt).getTime() - new Date(a.markedAt).getTime())
-      .slice(0, 10); // Show last 10 records
+      .sort((a, b) => new Date(b.markedAt).getTime() - new Date(a.markedAt).getTime());
+
+    // Group attendance by course
+    const attendanceByCourseFull = pastAttendance.reduce((acc, record) => {
+      const courseId = record.courseId;
+      if (!acc[courseId]) {
+        acc[courseId] = [];
+      }
+      acc[courseId].push(record);
+      return acc;
+    }, {} as Record<string, typeof pastAttendance>);
+
+    // Pagination for grouped history
+    const [historyPage, setHistoryPage] = useState(1);
+    const [selectedCourseFilter, setSelectedCourseFilter] = useState<string>('all');
+    const itemsPerPage = 5;
+    
+    // Get filtered course groups
+    const filteredCourseIds = selectedCourseFilter === 'all' 
+      ? Object.keys(attendanceByCourseFull)
+      : [selectedCourseFilter];
+    
+    const totalCourseGroups = filteredCourseIds.length;
+    const totalPages = Math.ceil(totalCourseGroups / itemsPerPage);
+    const paginatedCourseIds = filteredCourseIds.slice(
+      (historyPage - 1) * itemsPerPage, 
+      historyPage * itemsPerPage
+    );
 
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
@@ -1249,71 +1276,194 @@ export default function Attendance() {
           </Card>
         </div>
 
-        {/* Attendance History Section */}
+        {/* Attendance History Section - Grouped by Course */}
         {pastAttendance.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ListChecks className="w-5 h-5 text-primary" />
-                Attendance History
-              </CardTitle>
-              <CardDescription>
-                Your recent attendance records
-              </CardDescription>
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <ListChecks className="w-5 h-5 text-primary" />
+                    Attendance History
+                  </CardTitle>
+                  <CardDescription>
+                    Your attendance records grouped by course ({pastAttendance.length} total records)
+                  </CardDescription>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Select 
+                    value={selectedCourseFilter} 
+                    onValueChange={(v) => { setSelectedCourseFilter(v); setHistoryPage(1); }}
+                  >
+                    <SelectTrigger className="w-[200px]" data-testid="select-course-filter">
+                      <SelectValue placeholder="Filter by course" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Courses</SelectItem>
+                      {Object.keys(attendanceByCourseFull).map(courseId => {
+                        const course = courses.find(c => c.id === courseId);
+                        return (
+                          <SelectItem key={courseId} value={courseId}>
+                            {course?.code || 'Unknown'} - {course?.name || 'Course'}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2">
-                {pastAttendance.map((record) => {
-                  const course = courses.find(c => c.id === record.courseId);
-                  const recordDate = new Date(record.markedAt);
+              <div className="space-y-6">
+                {paginatedCourseIds.map((courseId) => {
+                  const course = courses.find(c => c.id === courseId);
+                  const records = attendanceByCourseFull[courseId] || [];
+                  const presentCount = records.filter(r => r.status === 'present' || r.status === 'late').length;
+                  const attendanceRate = records.length > 0 ? Math.round((presentCount / records.length) * 100) : 0;
                   
                   return (
-                    <div 
-                      key={record.id}
-                      className={cn(
-                        "flex items-center justify-between p-3 rounded-lg border",
-                        record.status === 'present' || record.status === 'late'
-                          ? "bg-green-50/50 dark:bg-green-900/10 border-green-200/50"
-                          : "bg-red-50/50 dark:bg-red-900/10 border-red-200/50"
-                      )}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className={cn(
-                          "w-10 h-10 rounded-full flex items-center justify-center",
-                          record.status === 'present' || record.status === 'late'
-                            ? "bg-green-100 dark:bg-green-900/30"
-                            : "bg-red-100 dark:bg-red-900/30"
-                        )}>
-                          {record.status === 'present' || record.status === 'late' ? (
-                            <CheckCircle2 className="w-5 h-5 text-green-600" />
-                          ) : (
-                            <XCircle className="w-5 h-5 text-red-600" />
-                          )}
-                        </div>
-                        <div>
-                          <div className="font-medium">
-                            {course?.code || 'Unknown'} - {course?.name || 'Unknown Course'}
+                    <div key={courseId} className="border rounded-lg overflow-hidden">
+                      {/* Course Header */}
+                      <div className="bg-muted/50 p-4 border-b">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center">
+                              <BookOpen className="w-6 h-6 text-primary" />
+                            </div>
+                            <div>
+                              <h4 className="font-semibold text-lg">{course?.code || 'Unknown'}</h4>
+                              <p className="text-sm text-muted-foreground">{course?.name || 'Unknown Course'}</p>
+                            </div>
                           </div>
-                          <div className="text-sm text-muted-foreground">
-                            {recordDate.toLocaleDateString('en-US', { 
-                              weekday: 'short', 
-                              month: 'short', 
-                              day: 'numeric',
-                              year: 'numeric'
-                            })}
+                          <div className="flex items-center gap-4">
+                            <div className="text-center px-3">
+                              <div className="text-2xl font-bold text-primary">{records.length}</div>
+                              <div className="text-xs text-muted-foreground">Classes</div>
+                            </div>
+                            <div className="text-center px-3 border-l">
+                              <div className="text-2xl font-bold text-green-600">{presentCount}</div>
+                              <div className="text-xs text-muted-foreground">Present</div>
+                            </div>
+                            <div className="text-center px-3 border-l">
+                              <div className={cn(
+                                "text-2xl font-bold",
+                                attendanceRate >= 75 ? "text-green-600" : attendanceRate >= 50 ? "text-amber-600" : "text-red-600"
+                              )}>
+                                {attendanceRate}%
+                              </div>
+                              <div className="text-xs text-muted-foreground">Rate</div>
+                            </div>
                           </div>
                         </div>
                       </div>
-                      <Badge 
-                        variant={record.status === 'present' || record.status === 'late' ? 'default' : 'destructive'}
-                        className={record.status === 'present' || record.status === 'late' ? 'bg-green-600' : ''}
-                      >
-                        {record.status === 'present' ? 'Present' : record.status === 'late' ? 'Late' : 'Absent'}
-                      </Badge>
+                      
+                      {/* Records List */}
+                      <div className="divide-y">
+                        {records.slice(0, 5).map((record) => {
+                          const recordDate = new Date(record.markedAt);
+                          return (
+                            <div 
+                              key={record.id}
+                              className="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
+                            >
+                              <div className="flex items-center gap-3">
+                                <div className={cn(
+                                  "w-8 h-8 rounded-full flex items-center justify-center",
+                                  record.status === 'present' || record.status === 'late'
+                                    ? "bg-green-100 dark:bg-green-900/30"
+                                    : "bg-red-100 dark:bg-red-900/30"
+                                )}>
+                                  {record.status === 'present' || record.status === 'late' ? (
+                                    <CheckCircle2 className="w-4 h-4 text-green-600" />
+                                  ) : (
+                                    <XCircle className="w-4 h-4 text-red-600" />
+                                  )}
+                                </div>
+                                <div>
+                                  <div className="text-sm font-medium">
+                                    {recordDate.toLocaleDateString('en-US', { 
+                                      weekday: 'long', 
+                                      month: 'short', 
+                                      day: 'numeric',
+                                      year: 'numeric'
+                                    })}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">
+                                    Marked at {recordDate.toLocaleTimeString('en-US', { 
+                                      hour: '2-digit', 
+                                      minute: '2-digit'
+                                    })}
+                                  </div>
+                                </div>
+                              </div>
+                              <Badge 
+                                variant={record.status === 'present' || record.status === 'late' ? 'default' : 'destructive'}
+                                className={cn(
+                                  "text-xs",
+                                  record.status === 'present' ? 'bg-green-600' : 
+                                  record.status === 'late' ? 'bg-amber-500' : ''
+                                )}
+                              >
+                                {record.status === 'present' ? 'Present' : record.status === 'late' ? 'Late' : 'Absent'}
+                              </Badge>
+                            </div>
+                          );
+                        })}
+                        {records.length > 5 && (
+                          <div className="p-3 text-center text-sm text-muted-foreground bg-muted/20">
+                            +{records.length - 5} more records
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
+
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between mt-6 pt-4 border-t">
+                  <div className="text-sm text-muted-foreground">
+                    Showing {(historyPage - 1) * itemsPerPage + 1} - {Math.min(historyPage * itemsPerPage, totalCourseGroups)} of {totalCourseGroups} courses
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setHistoryPage(p => Math.max(1, p - 1))}
+                      disabled={historyPage === 1}
+                      data-testid="button-prev-page"
+                    >
+                      <ChevronLeft className="w-4 h-4 mr-1" />
+                      Previous
+                    </Button>
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                        <Button
+                          key={page}
+                          variant={page === historyPage ? "default" : "outline"}
+                          size="sm"
+                          className="w-8 h-8 p-0"
+                          onClick={() => setHistoryPage(page)}
+                          data-testid={`button-page-${page}`}
+                        >
+                          {page}
+                        </Button>
+                      ))}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setHistoryPage(p => Math.min(totalPages, p + 1))}
+                      disabled={historyPage === totalPages}
+                      data-testid="button-next-page"
+                    >
+                      Next
+                      <ChevronRight className="w-4 h-4 ml-1" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
