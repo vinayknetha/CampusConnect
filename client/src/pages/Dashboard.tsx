@@ -557,6 +557,31 @@ export default function Dashboard() {
           </Badge>
         </div>
 
+        {/* Active Alerts Section - At Top */}
+        {ALERTS.length > 0 && (
+          <Card className="border-destructive/50 bg-destructive/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-destructive flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5" />
+                Active Alerts
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-3">
+                {ALERTS.map((alert) => (
+                  <div key={alert.id} className="flex items-center gap-3 p-3 bg-background rounded-lg border border-destructive/20">
+                    <div className="w-2 h-8 bg-destructive rounded-full" />
+                    <div>
+                      <p className="font-medium text-destructive">{alert.type} Alert</p>
+                      <p className="text-xs text-muted-foreground">{alert.location} • {alert.time}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* My Attendance Section - Collapsible */}
         <Collapsible open={myAttendanceOpen} onOpenChange={setMyAttendanceOpen}>
           <CollapsibleTrigger asChild>
@@ -679,31 +704,6 @@ export default function Dashboard() {
           </div>
           </CollapsibleContent>
         </Collapsible>
-
-        {/* Alerts Section */}
-        {ALERTS.length > 0 && (
-          <Card className="border-destructive/50 bg-destructive/5">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-destructive flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5" />
-                Active Alerts
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-3">
-                {ALERTS.map((alert) => (
-                  <div key={alert.id} className="flex items-center gap-3 p-3 bg-background rounded-lg border border-destructive/20">
-                    <div className="w-2 h-8 bg-destructive rounded-full" />
-                    <div>
-                      <p className="font-medium text-destructive">{alert.type} Alert</p>
-                      <p className="text-xs text-muted-foreground">{alert.location} • {alert.time}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
 
         {/* Teaching Overview Section - Collapsible */}
         <Collapsible open={teachingOverviewOpen} onOpenChange={setTeachingOverviewOpen}>
