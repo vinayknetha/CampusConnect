@@ -189,7 +189,7 @@ export default function CoursesPage() {
   }, [currentUser?.dept, departments]);
 
   const { data: courses = [], isLoading: coursesLoading } = useQuery<Course[]>({
-    queryKey: ['courses', userDepartment?.id, isFaculty ? currentUser?.id : null],
+    queryKey: ['courses', currentRole, userDepartment?.id, isFaculty ? currentUser?.id : null],
     queryFn: async () => {
       let url = '/api/courses';
       if (isDeptAdmin && userDepartment) {
@@ -201,7 +201,7 @@ export default function CoursesPage() {
       if (!res.ok) throw new Error('Failed to fetch courses');
       return res.json();
     },
-    enabled: !!(isDeptAdmin ? userDepartment : true),
+    enabled: !!currentRole && (isDeptAdmin ? !!userDepartment : true),
   });
 
   const { data: facultyList = [] } = useQuery<User[]>({
