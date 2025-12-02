@@ -65,6 +65,7 @@ interface AttendeeRecord {
   avatar?: string | null;
   status: 'present' | 'absent' | 'pending';
   checkInTime?: string;
+  studentIntent?: 'attending' | 'not_attending' | 'undecided';
 }
 
 interface AttendanceSession {
@@ -488,15 +489,25 @@ export default function Attendance() {
   }, [allUsers, userDepartment]);
 
   const [attendanceRecords, setAttendanceRecords] = useState<Record<string, 'present' | 'absent' | 'pending'>>({});
+  const [studentIntents, setStudentIntents] = useState<Record<string, 'attending' | 'not_attending' | 'undecided'>>({});
 
   useEffect(() => {
     if (courseAttendance.length > 0) {
       const records: Record<string, 'present' | 'absent' | 'pending'> = {};
+      const intents: Record<string, 'attending' | 'not_attending' | 'undecided'> = {};
       courseAttendance.forEach(record => {
         const status = record.status === 'late' ? 'present' : record.status;
         records[record.studentId] = status as 'present' | 'absent' | 'pending';
+        
+        // Check if this is a student-marked "not attending" (manual method with absent status)
+        if (record.method === 'manual' && record.status === 'absent') {
+          intents[record.studentId] = 'not_attending';
+        } else if (record.status === 'present' || record.status === 'late') {
+          intents[record.studentId] = 'attending';
+        }
       });
       setAttendanceRecords(records);
+      setStudentIntents(intents);
     }
   }, [courseAttendance]);
 
@@ -532,6 +543,7 @@ export default function Attendance() {
         title: user.title,
         avatar: user.avatar,
         status: attendanceRecords[user.id] || 'pending',
+        studentIntent: studentIntents[user.id] || 'undecided',
       }));
     }
     if (isFaculty || (isDeptAdmin && currentUser?.roles?.includes('faculty'))) {
@@ -542,10 +554,11 @@ export default function Attendance() {
         title: student.title,
         avatar: student.avatar,
         status: attendanceRecords[student.id] || 'pending',
+        studentIntent: studentIntents[student.id] || 'undecided',
       }));
     }
     return [];
-  }, [isDeptAdmin, isFaculty, departmentStaff, enrolledStudents, attendanceRecords, currentUser?.roles]);
+  }, [isDeptAdmin, isFaculty, departmentStaff, enrolledStudents, attendanceRecords, studentIntents, currentUser?.roles]);
 
   const [swipeIndex, setSwipeIndex] = useState(0);
   const pendingAttendees = useMemo(() => 
@@ -680,6 +693,7 @@ export default function Attendance() {
                         <TableHead>Name</TableHead>
                         <TableHead>Title</TableHead>
                         <TableHead>Status</TableHead>
+                        <TableHead>Attending</TableHead>
                         <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -716,6 +730,18 @@ export default function Attendance() {
                               person.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
                             )}>
                               {person.status}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <span className={cn(
+                              "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium",
+                              person.studentIntent === 'attending' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                              person.studentIntent === 'not_attending' && "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
+                              person.studentIntent === 'undecided' && "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
+                            )}>
+                              {person.studentIntent === 'attending' ? 'Yes' : 
+                               person.studentIntent === 'not_attending' ? 'Maybe Not' : 
+                               '—'}
                             </span>
                           </TableCell>
                           <TableCell className="text-right">
