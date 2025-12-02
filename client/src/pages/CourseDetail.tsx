@@ -551,55 +551,83 @@ export default function CourseDetailPage() {
                 <Users className="w-5 h-5" />
                 Assigned Faculty
               </CardTitle>
-              <CardDescription>Select faculty members who will teach this course</CardDescription>
+              <CardDescription>
+                {isDeptAdmin ? 'Select faculty members who will teach this course' : 'Faculty members teaching this course'}
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              {(formData.facultyIds?.length || 0) > 0 && (
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {(formData.facultyIds || []).map(fId => {
-                    const faculty = facultyList.find(f => f.id === fId);
-                    return faculty ? (
-                      <Badge key={fId} variant="secondary" className="py-1.5">
-                        {faculty.name}
-                        {formData.facultyIds[0] === fId && (
-                          <span className="ml-1 text-xs text-primary">(Primary)</span>
-                        )}
-                      </Badge>
-                    ) : null;
-                  })}
-                </div>
-              )}
-              <ScrollArea className="h-48">
-                <div className="space-y-1">
-                  {facultyList.length === 0 ? (
+              {isDeptAdmin ? (
+                <>
+                  {(formData.facultyIds?.length || 0) > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-4">
+                      {(formData.facultyIds || []).map(fId => {
+                        const faculty = facultyList.find(f => f.id === fId);
+                        return faculty ? (
+                          <Badge key={fId} variant="secondary" className="py-1.5">
+                            {faculty.name}
+                            {formData.facultyIds[0] === fId && (
+                              <span className="ml-1 text-xs text-primary">(Primary)</span>
+                            )}
+                          </Badge>
+                        ) : null;
+                      })}
+                    </div>
+                  )}
+                  <ScrollArea className="h-48">
+                    <div className="space-y-1">
+                      {facultyList.length === 0 ? (
+                        <p className="text-sm text-muted-foreground text-center py-4">
+                          No faculty members available
+                        </p>
+                      ) : (
+                        facultyList.map(faculty => (
+                          <div
+                            key={faculty.id}
+                            className={cn(
+                              "flex items-center gap-3 p-2 rounded-md hover:bg-accent cursor-pointer transition-colors",
+                              (formData.facultyIds || []).includes(faculty.id) && "bg-accent"
+                            )}
+                            onClick={() => toggleFaculty(faculty.id)}
+                            data-testid={`faculty-${faculty.id}`}
+                          >
+                            <Checkbox 
+                              checked={(formData.facultyIds || []).includes(faculty.id)}
+                            />
+                            <div className="flex-1">
+                              <p className="text-sm font-medium">{faculty.name}</p>
+                              <p className="text-xs text-muted-foreground">{faculty.title || faculty.email}</p>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </ScrollArea>
+                </>
+              ) : (
+                <div className="space-y-2">
+                  {(course?.faculty || []).length === 0 ? (
                     <p className="text-sm text-muted-foreground text-center py-4">
-                      No faculty members available
+                      No faculty assigned to this course
                     </p>
                   ) : (
-                    facultyList.map(faculty => (
-                      <div
-                        key={faculty.id}
-                        className={cn(
-                          "flex items-center gap-3 p-2 rounded-md hover:bg-accent cursor-pointer transition-colors",
-                          (formData.facultyIds || []).includes(faculty.id) && "bg-accent",
-                          !isDeptAdmin && "pointer-events-none opacity-60"
-                        )}
-                        onClick={() => isDeptAdmin && toggleFaculty(faculty.id)}
-                        data-testid={`faculty-${faculty.id}`}
-                      >
-                        <Checkbox 
-                          checked={(formData.facultyIds || []).includes(faculty.id)}
-                          disabled={!isDeptAdmin}
-                        />
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">{faculty.name}</p>
-                          <p className="text-xs text-muted-foreground">{faculty.title || faculty.email}</p>
-                        </div>
-                      </div>
-                    ))
+                    <div className="flex flex-wrap gap-2">
+                      {(course?.faculty || []).map((f) => (
+                        <Badge 
+                          key={f.id} 
+                          variant={f.isPrimary ? "default" : "secondary"} 
+                          className="py-1.5 px-3"
+                          data-testid={`faculty-badge-${f.facultyId}`}
+                        >
+                          {f.name}
+                          {f.isPrimary && (
+                            <span className="ml-1 text-xs opacity-80">(Primary)</span>
+                          )}
+                        </Badge>
+                      ))}
+                    </div>
                   )}
                 </div>
-              </ScrollArea>
+              )}
             </CardContent>
           </Card>
         </div>
