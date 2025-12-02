@@ -38,7 +38,7 @@ export function Sidebar() {
 
   const links = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['super_admin', 'dept_admin', 'faculty', 'student', 'staff'] },
-    { href: '/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['faculty', 'dept_admin'] },
+    { href: '/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['faculty', 'dept_admin', 'student'] },
     { href: '/courses', label: 'Courses', icon: BookOpen, roles: ['dept_admin', 'faculty', 'student'] },
     { href: '/calendar', label: 'Calendar', icon: Calendar, roles: ['faculty', 'student'] },
     { href: '/announcements', label: 'Announcements', icon: Megaphone, roles: ['super_admin', 'dept_admin', 'faculty', 'student', 'staff'] },
