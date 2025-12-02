@@ -129,7 +129,7 @@ export default function CoursesPage() {
 
   const userDepartment = useMemo(() => {
     if (!currentUser?.dept) return null;
-    return departments.find(d => d.code === currentUser.dept);
+    return departments.find(d => d.code === currentUser.dept || d.name === currentUser.dept);
   }, [currentUser?.dept, departments]);
 
   const { data: courses = [], isLoading: coursesLoading } = useQuery<Course[]>({

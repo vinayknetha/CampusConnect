@@ -233,7 +233,7 @@ export class DbStorage implements IStorage {
     
     const allUsers = await db.select().from(schema.users).where(eq(schema.users.isActive, true));
     return allUsers.filter(u => 
-      u.dept === department.code && 
+      (u.dept === department.code || u.dept === department.name) && 
       u.roles.includes('faculty')
     );
   }
