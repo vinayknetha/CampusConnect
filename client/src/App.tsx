@@ -12,6 +12,7 @@ import Departments from "@/pages/Departments";
 import Surveys from "@/pages/Surveys";
 import Courses from "@/pages/Courses";
 import CourseDetail from "@/pages/CourseDetail";
+import Settings from "@/pages/Settings";
 import NotFound from "@/pages/not-found";
 import { Layout } from "@/components/layout/Layout";
 
@@ -47,6 +48,9 @@ function Router() {
       </Route>
       <Route path="/surveys">
         <Layout><Surveys /></Layout>
+      </Route>
+      <Route path="/settings">
+        <Layout><Settings /></Layout>
       </Route>
 
       {/* Default Redirect */}
