@@ -918,17 +918,26 @@ export class DbStorage implements IStorage {
 
   async setSetting(key: string, value: string, updatedBy?: string): Promise<SystemSetting> {
     const existing = await this.getSetting(key);
+    
+    let validUpdatedBy: string | null = null;
+    if (updatedBy) {
+      const user = await this.getUser(updatedBy);
+      if (user) {
+        validUpdatedBy = updatedBy;
+      }
+    }
+    
     if (existing) {
       const [updated] = await db
         .update(schema.systemSettings)
-        .set({ value, updatedAt: new Date(), updatedBy })
+        .set({ value, updatedAt: new Date(), updatedBy: validUpdatedBy })
         .where(eq(schema.systemSettings.key, key))
         .returning();
       return updated;
     }
     const [created] = await db
       .insert(schema.systemSettings)
-      .values({ key, value, updatedBy })
+      .values({ key, value, updatedBy: validUpdatedBy })
       .returning();
     return created;
   }
@@ -962,7 +971,14 @@ export class DbStorage implements IStorage {
   }
 
   async createHoliday(holiday: InsertHoliday): Promise<Holiday> {
-    const [created] = await db.insert(schema.holidays).values(holiday).returning();
+    let validCreatedBy: string | null = null;
+    if (holiday.createdBy) {
+      const user = await this.getUser(holiday.createdBy);
+      if (user) {
+        validCreatedBy = holiday.createdBy;
+      }
+    }
+    const [created] = await db.insert(schema.holidays).values({ ...holiday, createdBy: validCreatedBy }).returning();
     return created;
   }
 
