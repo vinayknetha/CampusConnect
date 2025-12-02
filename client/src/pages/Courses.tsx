@@ -92,6 +92,50 @@ const SEMESTERS = [
   'Spring 2026',
 ];
 
+const DAYS = [
+  { id: 'M', label: 'Mon' },
+  { id: 'T', label: 'Tue' },
+  { id: 'W', label: 'Wed' },
+  { id: 'TH', label: 'Thu' },
+  { id: 'F', label: 'Fri' },
+];
+
+const TIME_OPTIONS = [
+  '8:00 AM', '8:30 AM', '9:00 AM', '9:30 AM', '10:00 AM', '10:30 AM',
+  '11:00 AM', '11:30 AM', '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM',
+  '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM',
+  '5:00 PM', '5:30 PM', '6:00 PM', '6:30 PM', '7:00 PM', '7:30 PM', '8:00 PM',
+];
+
+const parseSchedule = (schedule: string | null | undefined) => {
+  if (!schedule) return { days: [], startTime: '9:00 AM', endTime: '10:00 AM' };
+  
+  const daysMatch = schedule.match(/^([MTWTHF/]+)/);
+  const timeMatch = schedule.match(/(\d{1,2}:\d{2}\s*(?:AM|PM))\s*-\s*(\d{1,2}:\d{2}\s*(?:AM|PM))/i);
+  
+  let days: string[] = [];
+  if (daysMatch) {
+    const dayStr = daysMatch[1];
+    if (dayStr.includes('TH')) days.push('TH');
+    if (dayStr.includes('M') && !dayStr.includes('AM')) days.push('M');
+    if (dayStr.includes('T') && !dayStr.includes('TH')) days.push('T');
+    if (dayStr.includes('W')) days.push('W');
+    if (dayStr.includes('F')) days.push('F');
+  }
+  
+  return {
+    days,
+    startTime: timeMatch ? timeMatch[1].trim() : '9:00 AM',
+    endTime: timeMatch ? timeMatch[2].trim() : '10:00 AM',
+  };
+};
+
+const formatSchedule = (days: string[], startTime: string, endTime: string) => {
+  if (days.length === 0) return '';
+  const sortedDays = ['M', 'T', 'W', 'TH', 'F'].filter(d => days.includes(d));
+  return `${sortedDays.join('/')} ${startTime} - ${endTime}`;
+};
+
 const getCurrentSemester = () => {
   const now = new Date();
   const month = now.getMonth();
@@ -117,7 +161,9 @@ export default function CoursesPage() {
     code: '',
     name: '',
     facultyIds: [] as string[],
-    schedule: '',
+    selectedDays: [] as string[],
+    startTime: '9:00 AM',
+    endTime: '10:00 AM',
     room: '',
     building: '',
     semester: getCurrentSemester(),
@@ -267,7 +313,9 @@ export default function CoursesPage() {
       code: '',
       name: '',
       facultyIds: [],
-      schedule: '',
+      selectedDays: [],
+      startTime: '9:00 AM',
+      endTime: '10:00 AM',
       room: '',
       building: '',
       semester: getCurrentSemester(),
@@ -277,16 +325,28 @@ export default function CoursesPage() {
 
   const openEditDialog = (course: Course) => {
     setEditingCourse(course);
+    const parsed = parseSchedule(course.schedule);
     setFormData({
       code: course.code,
       name: course.name,
-      facultyIds: course.faculty.map(f => f.facultyId),
-      schedule: course.schedule || '',
+      facultyIds: (course.faculty || []).map(f => f.facultyId),
+      selectedDays: parsed.days,
+      startTime: parsed.startTime,
+      endTime: parsed.endTime,
       room: course.room || '',
       building: course.building || '',
       semester: course.semester || getCurrentSemester(),
       maxStudents: course.maxStudents || 30,
     });
+  };
+
+  const toggleDay = (dayId: string) => {
+    setFormData(prev => ({
+      ...prev,
+      selectedDays: prev.selectedDays.includes(dayId)
+        ? prev.selectedDays.filter(d => d !== dayId)
+        : [...prev.selectedDays, dayId],
+    }));
   };
 
   const toggleFaculty = (facultyId: string) => {
@@ -310,11 +370,13 @@ export default function CoursesPage() {
       return;
     }
 
+    const schedule = formatSchedule(formData.selectedDays, formData.startTime, formData.endTime);
+
     const courseData = {
       code: formData.code,
       name: formData.name,
       facultyIds: facultyIds,
-      schedule: formData.schedule || null,
+      schedule: schedule || null,
       room: formData.room || null,
       building: formData.building || null,
       semester: formData.semester,
@@ -468,27 +530,73 @@ export default function CoursesPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="schedule">Schedule</Label>
-              <Input
-                id="schedule"
-                value={formData.schedule}
-                onChange={(e) => setFormData(prev => ({ ...prev, schedule: e.target.value }))}
-                placeholder="MWF 10:00-11:00"
-                data-testid="input-schedule"
-              />
+          <div className="space-y-3">
+            <Label>Schedule</Label>
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                {DAYS.map(day => (
+                  <button
+                    key={day.id}
+                    type="button"
+                    onClick={() => toggleDay(day.id)}
+                    className={cn(
+                      "flex-1 py-2 px-3 text-sm font-medium rounded-md border transition-colors",
+                      formData.selectedDays.includes(day.id)
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background hover:bg-accent border-input"
+                    )}
+                    data-testid={`day-${day.id}`}
+                  >
+                    {day.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">Start Time</Label>
+                  <Select
+                    value={formData.startTime}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, startTime: value }))}
+                  >
+                    <SelectTrigger data-testid="select-start-time">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TIME_OPTIONS.map(time => (
+                        <SelectItem key={time} value={time}>{time}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">End Time</Label>
+                  <Select
+                    value={formData.endTime}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, endTime: value }))}
+                  >
+                    <SelectTrigger data-testid="select-end-time">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TIME_OPTIONS.map(time => (
+                        <SelectItem key={time} value={time}>{time}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="maxStudents">Max Students</Label>
-              <Input
-                id="maxStudents"
-                type="number"
-                value={formData.maxStudents}
-                onChange={(e) => setFormData(prev => ({ ...prev, maxStudents: parseInt(e.target.value) || 30 }))}
-                data-testid="input-max-students"
-              />
-            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="maxStudents">Max Students</Label>
+            <Input
+              id="maxStudents"
+              type="number"
+              value={formData.maxStudents}
+              onChange={(e) => setFormData(prev => ({ ...prev, maxStudents: parseInt(e.target.value) || 30 }))}
+              data-testid="input-max-students"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
