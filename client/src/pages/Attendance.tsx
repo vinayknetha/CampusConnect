@@ -2052,7 +2052,17 @@ export default function Attendance() {
               <div>
                 <CardTitle>Live Attendance List</CardTitle>
                 <CardDescription>
-                  {course ? `${course.code} - ${course.name}` : 'Select a course to view enrolled students'}
+                  {course ? (
+                    <span className="flex flex-col gap-0.5">
+                      <span>{course.code} - {course.name}</span>
+                      {(course.schedule || course.room) && (
+                        <span className="text-xs flex items-center gap-2">
+                          {course.schedule && <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{course.schedule}</span>}
+                          {course.room && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{course.room}{course.building && `, ${course.building}`}</span>}
+                        </span>
+                      )}
+                    </span>
+                  ) : 'Select a course to view enrolled students'}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
