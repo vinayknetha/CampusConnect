@@ -22,9 +22,9 @@ const studentAttendanceData = [
 ];
 
 export default function Dashboard() {
-  const { currentUser } = useStore();
-  const isFaculty = currentUser?.role === 'faculty';
-  const isStudent = currentUser?.role === 'student';
+  const { currentUser, currentRole } = useStore();
+  const isFaculty = currentRole === 'faculty';
+  const isStudent = currentRole === 'student';
 
   if (isStudent) {
     return (

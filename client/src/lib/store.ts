@@ -2,10 +2,10 @@ import { create } from 'zustand';
 
 // Mock Data
 export const USERS = [
-  { id: 'u1', name: 'Dr. Sarah Conner', role: 'super_admin', email: 'sarah@campus.one', avatar: 'https://i.pravatar.cc/150?u=1' },
-  { id: 'u3', name: 'Alice Johnson', role: 'dept_admin', dept: 'Computer Science', email: 'alice@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=3' },
-  { id: 'u4', name: 'Dr. Robert Langdon', role: 'faculty', dept: 'History', email: 'robert@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=4' },
-  { id: 'u5', name: 'Emily Blunt', role: 'student', dept: 'Computer Science', email: 'emily@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=5' },
+  { id: 'u1', name: 'Dr. Sarah Conner', roles: ['super_admin'], email: 'sarah@campus.one', avatar: 'https://i.pravatar.cc/150?u=1' },
+  { id: 'u3', name: 'Alice Johnson', roles: ['dept_admin', 'faculty'], dept: 'Computer Science', email: 'alice@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=3' },
+  { id: 'u4', name: 'Dr. Robert Langdon', roles: ['faculty'], dept: 'History', email: 'robert@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=4' },
+  { id: 'u5', name: 'Emily Blunt', roles: ['student', 'faculty'], dept: 'Computer Science', email: 'emily@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=5' },
 ];
 
 export const COURSES = [
@@ -29,22 +29,35 @@ export const ALERTS = [
   { id: 'alt1', type: 'Fire', location: 'Building A', time: '10:30 AM', status: 'Active' },
 ];
 
-type User = typeof USERS[0];
+type User = {
+  id: string;
+  name: string;
+  roles: string[];
+  email: string;
+  avatar: string;
+  dept?: string;
+};
 
 interface AppState {
   currentUser: User | null;
+  currentRole: string | null;
   isAuthenticated: boolean;
   login: (email: string, role: string) => void;
   logout: () => void;
+  switchRole: (role: string) => void;
 }
 
 export const useStore = create<AppState>((set) => ({
   currentUser: null,
+  currentRole: null,
   isAuthenticated: false,
   login: (email, role) => {
     // Mock login logic - finds user by role for demo purposes
-    const user = USERS.find(u => u.role === role) || USERS[0];
-    set({ currentUser: user, isAuthenticated: true });
+    // In real app, we'd find by email/password, then let them pick role
+    // Here we find a user that HAS this role
+    const user = USERS.find(u => u.roles.includes(role)) || USERS[0];
+    set({ currentUser: user, currentRole: role, isAuthenticated: true });
   },
-  logout: () => set({ currentUser: null, isAuthenticated: false }),
+  logout: () => set({ currentUser: null, currentRole: null, isAuthenticated: false }),
+  switchRole: (role) => set({ currentRole: role }),
 }));

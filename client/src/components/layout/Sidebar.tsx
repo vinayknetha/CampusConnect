@@ -10,14 +10,22 @@ import {
   Settings, 
   BookOpen, 
   LogOut, 
-  ShieldAlert 
+  ShieldAlert,
+  ChevronsUpDown,
+  Check
 } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 
 export function Sidebar() {
-  const { currentUser, logout } = useStore();
+  const { currentUser, currentRole, logout, switchRole } = useStore();
   const [location] = useLocation();
-
-  const role = currentUser?.role;
 
   const links = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['super_admin', 'dept_admin', 'faculty', 'student'] },
@@ -29,7 +37,7 @@ export function Sidebar() {
     { href: '/settings', label: 'Settings', icon: Settings, roles: ['super_admin'] },
   ];
 
-  const filteredLinks = links.filter(link => link.roles.includes(role || ''));
+  const filteredLinks = links.filter(link => link.roles.includes(currentRole || ''));
 
   return (
     <aside className="w-64 bg-sidebar text-sidebar-foreground flex flex-col border-r border-sidebar-border h-screen sticky top-0">
@@ -42,7 +50,35 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav className="flex-1 py-6 px-3 space-y-1">
+      <div className="px-3 py-4">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md hover:bg-sidebar-accent transition-colors text-left">
+              <div className="flex flex-col">
+                <span className="text-xs font-medium text-sidebar-foreground/60 uppercase tracking-wider">Viewing as</span>
+                <span className="text-sm font-bold capitalize text-sidebar-foreground">{currentRole?.replace('_', ' ')}</span>
+              </div>
+              <ChevronsUpDown className="w-4 h-4 text-sidebar-foreground/50" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-56" align="start">
+            <DropdownMenuLabel>Switch Role</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {currentUser?.roles.map((role) => (
+              <DropdownMenuItem 
+                key={role}
+                onClick={() => switchRole(role)}
+                className="capitalize cursor-pointer"
+              >
+                {role.replace('_', ' ')}
+                {currentRole === role && <Check className="ml-auto h-4 w-4" />}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <nav className="flex-1 px-3 space-y-1">
         {filteredLinks.map((link) => {
           const Icon = link.icon;
           const isActive = location === link.href;
@@ -72,7 +108,7 @@ export function Sidebar() {
           />
           <div className="flex-1 overflow-hidden">
             <p className="text-sm font-medium truncate">{currentUser?.name}</p>
-            <p className="text-xs text-sidebar-foreground/60 truncate capitalize">{role?.replace('_', ' ')}</p>
+            <p className="text-xs text-sidebar-foreground/60 truncate">{currentUser?.email}</p>
           </div>
         </div>
         <button 

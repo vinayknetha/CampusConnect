@@ -41,7 +41,7 @@ export default function Login() {
   const handleRoleChange = (role: string) => {
     setSelectedRole(role);
     // Pre-fill email for demo convenience
-    const user = USERS.find(u => u.role === role);
+    const user = USERS.find(u => u.roles.includes(role));
     if (user) setEmail(user.email);
   };
 
