@@ -15,7 +15,8 @@ import {
   Check,
   Megaphone,
   ClipboardList,
-  Calendar
+  Calendar,
+  UserCircle
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -108,20 +109,31 @@ export function Sidebar() {
       </nav>
 
       <div className="p-4 border-t border-sidebar-border">
-        <div className="flex items-center gap-3 mb-4 px-2">
-          <img 
-            src={currentUser?.avatar} 
-            alt={currentUser?.name} 
-            className="w-8 h-8 rounded-full bg-sidebar-accent"
-          />
+        <Link 
+          href="/profile"
+          className="flex items-center gap-3 mb-4 px-2 py-2 -mx-2 rounded-md hover:bg-sidebar-accent/50 transition-colors cursor-pointer"
+          data-testid="link-profile"
+        >
+          {currentUser?.avatar ? (
+            <img 
+              src={currentUser?.avatar} 
+              alt={currentUser?.name} 
+              className="w-8 h-8 rounded-full bg-sidebar-accent"
+            />
+          ) : (
+            <div className="w-8 h-8 rounded-full bg-sidebar-accent flex items-center justify-center">
+              <UserCircle className="w-5 h-5 text-sidebar-foreground/60" />
+            </div>
+          )}
           <div className="flex-1 overflow-hidden">
             <p className="text-sm font-medium truncate">{currentUser?.name}</p>
             <p className="text-xs text-sidebar-foreground/60 truncate">{currentUser?.email}</p>
           </div>
-        </div>
+        </Link>
         <button 
           onClick={() => logout()}
           className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive-foreground bg-destructive/10 hover:bg-destructive/20 rounded-md transition-colors"
+          data-testid="button-logout"
         >
           <LogOut className="w-4 h-4" />
           Sign Out

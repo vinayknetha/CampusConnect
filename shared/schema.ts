@@ -370,3 +370,98 @@ export const insertBuildingSchema = createInsertSchema(buildings).omit({
 
 export type InsertBuilding = z.infer<typeof insertBuildingSchema>;
 export type Building = typeof buildings.$inferSelect;
+
+// Student Profiles Table - Role-specific data for students
+export const studentProfiles = pgTable("student_profiles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: 'cascade' }).notNull().unique(),
+  rollNumber: text("roll_number").notNull().unique(),
+  admissionYear: integer("admission_year"),
+  expectedGraduation: integer("expected_graduation"),
+  program: text("program"), // 'Bachelor', 'Master', 'PhD'
+  major: text("major"),
+  minor: text("minor"),
+  semester: integer("semester"),
+  section: text("section"),
+  cgpa: text("cgpa"),
+  guardianName: text("guardian_name"),
+  guardianPhone: text("guardian_phone"),
+  guardianEmail: text("guardian_email"),
+  address: text("address"),
+  bloodGroup: text("blood_group"),
+  dateOfBirth: timestamp("date_of_birth"),
+  gender: text("gender"),
+  nationality: text("nationality"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertStudentProfileSchema = createInsertSchema(studentProfiles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertStudentProfile = z.infer<typeof insertStudentProfileSchema>;
+export type StudentProfile = typeof studentProfiles.$inferSelect;
+
+// Faculty Profiles Table - Role-specific data for faculty
+export const facultyProfiles = pgTable("faculty_profiles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: 'cascade' }).notNull().unique(),
+  employeeId: text("employee_id").notNull().unique(),
+  designation: text("designation"), // 'Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer'
+  qualification: text("qualification"),
+  specialization: text("specialization"),
+  experience: integer("experience"), // years
+  joiningDate: timestamp("joining_date"),
+  officeRoom: text("office_room"),
+  officeHours: text("office_hours"),
+  researchInterests: text("research_interests"),
+  publications: integer("publications"),
+  address: text("address"),
+  bloodGroup: text("blood_group"),
+  dateOfBirth: timestamp("date_of_birth"),
+  gender: text("gender"),
+  emergencyContact: text("emergency_contact"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertFacultyProfileSchema = createInsertSchema(facultyProfiles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertFacultyProfile = z.infer<typeof insertFacultyProfileSchema>;
+export type FacultyProfile = typeof facultyProfiles.$inferSelect;
+
+// Staff Profiles Table - Role-specific data for staff
+export const staffProfiles = pgTable("staff_profiles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: 'cascade' }).notNull().unique(),
+  employeeId: text("employee_id").notNull().unique(),
+  designation: text("designation"),
+  department: text("department"),
+  joiningDate: timestamp("joining_date"),
+  workShift: text("work_shift"), // 'morning', 'evening', 'night'
+  officeLocation: text("office_location"),
+  supervisor: text("supervisor"),
+  address: text("address"),
+  bloodGroup: text("blood_group"),
+  dateOfBirth: timestamp("date_of_birth"),
+  gender: text("gender"),
+  emergencyContact: text("emergency_contact"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertStaffProfileSchema = createInsertSchema(staffProfiles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertStaffProfile = z.infer<typeof insertStaffProfileSchema>;
+export type StaffProfile = typeof staffProfiles.$inferSelect;

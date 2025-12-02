@@ -964,5 +964,114 @@ export async function registerRoutes(
     }
   });
 
+  // Profile API Routes
+  app.get("/api/profile/student/:userId", async (req, res) => {
+    try {
+      const profile = await storage.getStudentProfile(req.params.userId);
+      if (!profile) {
+        return res.status(404).json({ error: "Student profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      console.error("Error fetching student profile:", error);
+      res.status(500).json({ error: "Failed to fetch student profile" });
+    }
+  });
+
+  app.post("/api/profile/student", async (req, res) => {
+    try {
+      const profile = await storage.createStudentProfile(req.body);
+      res.status(201).json(profile);
+    } catch (error) {
+      console.error("Error creating student profile:", error);
+      res.status(500).json({ error: "Failed to create student profile" });
+    }
+  });
+
+  app.patch("/api/profile/student/:userId", async (req, res) => {
+    try {
+      const profile = await storage.updateStudentProfile(req.params.userId, req.body);
+      if (!profile) {
+        return res.status(404).json({ error: "Student profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      console.error("Error updating student profile:", error);
+      res.status(500).json({ error: "Failed to update student profile" });
+    }
+  });
+
+  app.get("/api/profile/faculty/:userId", async (req, res) => {
+    try {
+      const profile = await storage.getFacultyProfile(req.params.userId);
+      if (!profile) {
+        return res.status(404).json({ error: "Faculty profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      console.error("Error fetching faculty profile:", error);
+      res.status(500).json({ error: "Failed to fetch faculty profile" });
+    }
+  });
+
+  app.post("/api/profile/faculty", async (req, res) => {
+    try {
+      const profile = await storage.createFacultyProfile(req.body);
+      res.status(201).json(profile);
+    } catch (error) {
+      console.error("Error creating faculty profile:", error);
+      res.status(500).json({ error: "Failed to create faculty profile" });
+    }
+  });
+
+  app.patch("/api/profile/faculty/:userId", async (req, res) => {
+    try {
+      const profile = await storage.updateFacultyProfile(req.params.userId, req.body);
+      if (!profile) {
+        return res.status(404).json({ error: "Faculty profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      console.error("Error updating faculty profile:", error);
+      res.status(500).json({ error: "Failed to update faculty profile" });
+    }
+  });
+
+  app.get("/api/profile/staff/:userId", async (req, res) => {
+    try {
+      const profile = await storage.getStaffProfile(req.params.userId);
+      if (!profile) {
+        return res.status(404).json({ error: "Staff profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      console.error("Error fetching staff profile:", error);
+      res.status(500).json({ error: "Failed to fetch staff profile" });
+    }
+  });
+
+  app.post("/api/profile/staff", async (req, res) => {
+    try {
+      const profile = await storage.createStaffProfile(req.body);
+      res.status(201).json(profile);
+    } catch (error) {
+      console.error("Error creating staff profile:", error);
+      res.status(500).json({ error: "Failed to create staff profile" });
+    }
+  });
+
+  app.patch("/api/profile/staff/:userId", async (req, res) => {
+    try {
+      const profile = await storage.updateStaffProfile(req.params.userId, req.body);
+      if (!profile) {
+        return res.status(404).json({ error: "Staff profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      console.error("Error updating staff profile:", error);
+      res.status(500).json({ error: "Failed to update staff profile" });
+    }
+  });
+
   return httpServer;
 }

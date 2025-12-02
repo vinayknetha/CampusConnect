@@ -14,6 +14,7 @@ import Courses from "@/pages/Courses";
 import CourseDetail from "@/pages/CourseDetail";
 import Settings from "@/pages/Settings";
 import Calendar from "@/pages/Calendar";
+import Profile from "@/pages/Profile";
 import NotFound from "@/pages/not-found";
 import { Layout } from "@/components/layout/Layout";
 
@@ -55,6 +56,9 @@ function Router() {
       </Route>
       <Route path="/calendar">
         <Layout><Calendar /></Layout>
+      </Route>
+      <Route path="/profile">
+        <Layout><Profile /></Layout>
       </Route>
 
       {/* Default Redirect */}

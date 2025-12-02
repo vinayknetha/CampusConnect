@@ -22,6 +22,9 @@ import type {
   InsertSystemSetting, SystemSetting,
   InsertHoliday, Holiday,
   InsertBuilding, Building,
+  InsertStudentProfile, StudentProfile,
+  InsertFacultyProfile, FacultyProfile,
+  InsertStaffProfile, StaffProfile,
 } from '@shared/schema';
 
 // Configure WebSocket for Neon serverless in Node.js environment
@@ -195,6 +198,21 @@ export interface IStorage {
   createBuilding(building: InsertBuilding): Promise<Building>;
   updateBuilding(id: string, updates: Partial<InsertBuilding>): Promise<Building | undefined>;
   deleteBuilding(id: string): Promise<boolean>;
+
+  // Student Profiles
+  getStudentProfile(userId: string): Promise<StudentProfile | undefined>;
+  createStudentProfile(profile: InsertStudentProfile): Promise<StudentProfile>;
+  updateStudentProfile(userId: string, updates: Partial<InsertStudentProfile>): Promise<StudentProfile | undefined>;
+
+  // Faculty Profiles
+  getFacultyProfile(userId: string): Promise<FacultyProfile | undefined>;
+  createFacultyProfile(profile: InsertFacultyProfile): Promise<FacultyProfile>;
+  updateFacultyProfile(userId: string, updates: Partial<InsertFacultyProfile>): Promise<FacultyProfile | undefined>;
+
+  // Staff Profiles
+  getStaffProfile(userId: string): Promise<StaffProfile | undefined>;
+  createStaffProfile(profile: InsertStaffProfile): Promise<StaffProfile>;
+  updateStaffProfile(userId: string, updates: Partial<InsertStaffProfile>): Promise<StaffProfile | undefined>;
 }
 
 export class DbStorage implements IStorage {
@@ -1320,6 +1338,63 @@ export class DbStorage implements IStorage {
       if (!a.isAllDay && b.isAllDay) return 1;
       return (a.startTime || '').localeCompare(b.startTime || '');
     });
+  }
+
+  // Student Profiles
+  async getStudentProfile(userId: string): Promise<StudentProfile | undefined> {
+    const result = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, userId)).limit(1);
+    return result[0];
+  }
+
+  async createStudentProfile(profile: InsertStudentProfile): Promise<StudentProfile> {
+    const result = await db.insert(schema.studentProfiles).values(profile).returning();
+    return result[0];
+  }
+
+  async updateStudentProfile(userId: string, updates: Partial<InsertStudentProfile>): Promise<StudentProfile | undefined> {
+    const result = await db.update(schema.studentProfiles)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.studentProfiles.userId, userId))
+      .returning();
+    return result[0];
+  }
+
+  // Faculty Profiles
+  async getFacultyProfile(userId: string): Promise<FacultyProfile | undefined> {
+    const result = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, userId)).limit(1);
+    return result[0];
+  }
+
+  async createFacultyProfile(profile: InsertFacultyProfile): Promise<FacultyProfile> {
+    const result = await db.insert(schema.facultyProfiles).values(profile).returning();
+    return result[0];
+  }
+
+  async updateFacultyProfile(userId: string, updates: Partial<InsertFacultyProfile>): Promise<FacultyProfile | undefined> {
+    const result = await db.update(schema.facultyProfiles)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.facultyProfiles.userId, userId))
+      .returning();
+    return result[0];
+  }
+
+  // Staff Profiles
+  async getStaffProfile(userId: string): Promise<StaffProfile | undefined> {
+    const result = await db.select().from(schema.staffProfiles).where(eq(schema.staffProfiles.userId, userId)).limit(1);
+    return result[0];
+  }
+
+  async createStaffProfile(profile: InsertStaffProfile): Promise<StaffProfile> {
+    const result = await db.insert(schema.staffProfiles).values(profile).returning();
+    return result[0];
+  }
+
+  async updateStaffProfile(userId: string, updates: Partial<InsertStaffProfile>): Promise<StaffProfile | undefined> {
+    const result = await db.update(schema.staffProfiles)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.staffProfiles.userId, userId))
+      .returning();
+    return result[0];
   }
 }
 
