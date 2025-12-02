@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Checkbox } from '@/components/ui/checkbox';
 import { 
   Dialog, 
   DialogContent, 
@@ -40,20 +41,29 @@ import {
   Edit,
   Trash2,
   GraduationCap,
-  AlertCircle
+  AlertCircle,
+  X,
+  Check
 } from 'lucide-react';
+
+interface CourseFaculty {
+  id: string;
+  facultyId: string;
+  name: string;
+  isPrimary: boolean;
+}
 
 interface Course {
   id: string;
   code: string;
   name: string;
-  facultyId: string;
   departmentId?: string | null;
   schedule?: string | null;
   room?: string | null;
   building?: string | null;
   semester?: string | null;
   maxStudents?: number | null;
+  faculty: CourseFaculty[];
   createdAt: string;
   updatedAt: string;
 }
@@ -106,7 +116,7 @@ export default function CoursesPage() {
   const [formData, setFormData] = useState({
     code: '',
     name: '',
-    facultyId: '',
+    facultyIds: [] as string[],
     schedule: '',
     room: '',
     building: '',
@@ -256,7 +266,7 @@ export default function CoursesPage() {
     setFormData({
       code: '',
       name: '',
-      facultyId: '',
+      facultyIds: [],
       schedule: '',
       room: '',
       building: '',
@@ -270,7 +280,7 @@ export default function CoursesPage() {
     setFormData({
       code: course.code,
       name: course.name,
-      facultyId: course.facultyId,
+      facultyIds: course.faculty.map(f => f.facultyId),
       schedule: course.schedule || '',
       room: course.room || '',
       building: course.building || '',
@@ -279,11 +289,20 @@ export default function CoursesPage() {
     });
   };
 
+  const toggleFaculty = (facultyId: string) => {
+    setFormData(prev => {
+      const newFacultyIds = prev.facultyIds.includes(facultyId)
+        ? prev.facultyIds.filter(id => id !== facultyId)
+        : [...prev.facultyIds, facultyId];
+      return { ...prev, facultyIds: newFacultyIds };
+    });
+  };
+
   const handleSubmit = () => {
-    if (!formData.code || !formData.name || !formData.facultyId) {
+    if (!formData.code || !formData.name || formData.facultyIds.length === 0) {
       toast({
         title: "Validation Error",
-        description: "Please fill in all required fields.",
+        description: "Please fill in all required fields and select at least one faculty member.",
         variant: "destructive",
       });
       return;
@@ -292,7 +311,7 @@ export default function CoursesPage() {
     const courseData = {
       code: formData.code,
       name: formData.name,
-      facultyId: formData.facultyId,
+      facultyIds: formData.facultyIds,
       schedule: formData.schedule || null,
       room: formData.room || null,
       building: formData.building || null,
@@ -394,28 +413,57 @@ export default function CoursesPage() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="faculty">Assigned Faculty *</Label>
-            <Select
-              value={formData.facultyId}
-              onValueChange={(value) => setFormData(prev => ({ ...prev, facultyId: value }))}
-            >
-              <SelectTrigger data-testid="select-faculty">
-                <SelectValue placeholder="Select faculty member" />
-              </SelectTrigger>
-              <SelectContent>
-                {facultyList.length === 0 ? (
-                  <div className="p-2 text-sm text-muted-foreground text-center">
-                    No faculty members in this department
-                  </div>
-                ) : (
-                  facultyList.map(faculty => (
-                    <SelectItem key={faculty.id} value={faculty.id}>
+            <Label>Assigned Faculty * <span className="text-xs text-muted-foreground">(Select one or more)</span></Label>
+            {formData.facultyIds.length > 0 && (
+              <div className="flex flex-wrap gap-1 mb-2">
+                {formData.facultyIds.map(fId => {
+                  const faculty = facultyList.find(f => f.id === fId);
+                  return faculty ? (
+                    <Badge key={fId} variant="secondary" className="flex items-center gap-1">
                       {faculty.name}
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
+                      <button 
+                        type="button"
+                        onClick={() => toggleFaculty(fId)}
+                        className="ml-1 hover:text-destructive"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </Badge>
+                  ) : null;
+                })}
+              </div>
+            )}
+            <div className="border rounded-md max-h-40 overflow-y-auto" data-testid="faculty-list">
+              {facultyList.length === 0 ? (
+                <div className="p-3 text-sm text-muted-foreground text-center">
+                  No faculty members in this department
+                </div>
+              ) : (
+                facultyList.map(faculty => (
+                  <div 
+                    key={faculty.id}
+                    className={cn(
+                      "flex items-center gap-3 p-2 hover:bg-accent cursor-pointer transition-colors",
+                      formData.facultyIds.includes(faculty.id) && "bg-accent"
+                    )}
+                    onClick={() => toggleFaculty(faculty.id)}
+                    data-testid={`faculty-option-${faculty.id}`}
+                  >
+                    <Checkbox 
+                      checked={formData.facultyIds.includes(faculty.id)}
+                      onCheckedChange={() => toggleFaculty(faculty.id)}
+                    />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">{faculty.name}</p>
+                      <p className="text-xs text-muted-foreground">{faculty.email}</p>
+                    </div>
+                    {formData.facultyIds[0] === faculty.id && (
+                      <Badge variant="outline" className="text-xs">Primary</Badge>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -605,9 +653,23 @@ export default function CoursesPage() {
                           </div>
                           
                           <div className="space-y-2 text-sm text-muted-foreground">
-                            <div className="flex items-center gap-2">
-                              <User className="w-4 h-4" />
-                              <span>{getFacultyName(course.facultyId)}</span>
+                            <div className="flex items-start gap-2">
+                              <Users className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                              <div className="flex flex-wrap gap-1">
+                                {course.faculty.length === 0 ? (
+                                  <span className="text-muted-foreground/50">No faculty assigned</span>
+                                ) : (
+                                  course.faculty.map((f, idx) => (
+                                    <Badge 
+                                      key={f.id} 
+                                      variant={f.isPrimary ? "default" : "outline"}
+                                      className="text-xs"
+                                    >
+                                      {f.name}
+                                    </Badge>
+                                  ))
+                                )}
+                              </div>
                             </div>
                             {course.schedule && (
                               <div className="flex items-center gap-2">

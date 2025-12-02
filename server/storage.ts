@@ -7,6 +7,7 @@ import type {
   InsertUser, User,
   InsertDepartment, Department,
   InsertCourse, Course,
+  InsertCourseFaculty, CourseFaculty,
   InsertCourseEnrollment, CourseEnrollment,
   InsertAttendanceRecord, AttendanceRecord,
   InsertEmergencyAlert, EmergencyAlert,
@@ -46,6 +47,15 @@ export interface SurveyResponseWithAnswers extends SurveyResponse {
   respondentName?: string;
 }
 
+export interface CourseWithFaculty extends Course {
+  faculty: Array<{
+    id: string;
+    facultyId: string;
+    name: string;
+    isPrimary: boolean;
+  }>;
+}
+
 export interface IStorage {
   // Users
   getUser(id: string): Promise<User | undefined>;
@@ -63,13 +73,18 @@ export interface IStorage {
   updateDepartment(id: string, updates: Partial<InsertDepartment>): Promise<Department | undefined>;
   
   // Courses
-  getCourse(id: string): Promise<Course | undefined>;
-  getAllCourses(): Promise<Course[]>;
-  getCoursesByFaculty(facultyId: string): Promise<Course[]>;
-  getCoursesByDepartment(departmentId: string): Promise<Course[]>;
-  createCourse(course: InsertCourse): Promise<Course>;
-  updateCourse(id: string, updates: Partial<InsertCourse>): Promise<Course | undefined>;
+  getCourse(id: string): Promise<CourseWithFaculty | undefined>;
+  getAllCourses(): Promise<CourseWithFaculty[]>;
+  getCoursesByFaculty(facultyId: string): Promise<CourseWithFaculty[]>;
+  getCoursesByDepartment(departmentId: string): Promise<CourseWithFaculty[]>;
+  createCourse(course: InsertCourse, facultyIds: string[]): Promise<CourseWithFaculty>;
+  updateCourse(id: string, updates: Partial<InsertCourse>, facultyIds?: string[]): Promise<CourseWithFaculty | undefined>;
   deleteCourse(id: string): Promise<boolean>;
+  
+  // Course Faculty
+  getCourseFaculty(courseId: string): Promise<CourseFaculty[]>;
+  assignFacultyToCourse(courseId: string, facultyIds: string[]): Promise<CourseFaculty[]>;
+  removeFacultyFromCourse(courseId: string, facultyId: string): Promise<boolean>;
   
   // Faculty by Department
   getFacultyByDepartment(departmentId: string): Promise<User[]>;
@@ -190,32 +205,97 @@ export class DbStorage implements IStorage {
     return result[0];
   }
 
+  // Helper to enrich courses with faculty info
+  private async enrichCoursesWithFaculty(courses: Course[]): Promise<CourseWithFaculty[]> {
+    if (courses.length === 0) return [];
+    
+    const courseIds = courses.map(c => c.id);
+    const allFacultyAssignments = await db
+      .select()
+      .from(schema.courseFaculty)
+      .where(inArray(schema.courseFaculty.courseId, courseIds));
+    
+    const facultyIds = [...new Set(allFacultyAssignments.map(cf => cf.facultyId))];
+    const facultyUsers = facultyIds.length > 0
+      ? await db.select().from(schema.users).where(inArray(schema.users.id, facultyIds))
+      : [];
+    
+    const facultyMap = new Map(facultyUsers.map(u => [u.id, u]));
+    
+    return courses.map(course => {
+      const courseFacultyAssignments = allFacultyAssignments.filter(cf => cf.courseId === course.id);
+      return {
+        ...course,
+        faculty: courseFacultyAssignments.map(cf => ({
+          id: cf.id,
+          facultyId: cf.facultyId,
+          name: facultyMap.get(cf.facultyId)?.name || 'Unknown',
+          isPrimary: cf.isPrimary || false,
+        })),
+      };
+    });
+  }
+
   // Courses
-  async getCourse(id: string): Promise<Course | undefined> {
+  async getCourse(id: string): Promise<CourseWithFaculty | undefined> {
     const result = await db.select().from(schema.courses).where(eq(schema.courses.id, id)).limit(1);
-    return result[0];
+    if (!result[0]) return undefined;
+    const enriched = await this.enrichCoursesWithFaculty([result[0]]);
+    return enriched[0];
   }
 
-  async getAllCourses(): Promise<Course[]> {
-    return await db.select().from(schema.courses);
+  async getAllCourses(): Promise<CourseWithFaculty[]> {
+    const courses = await db.select().from(schema.courses);
+    return this.enrichCoursesWithFaculty(courses);
   }
 
-  async getCoursesByFaculty(facultyId: string): Promise<Course[]> {
-    return await db.select().from(schema.courses).where(eq(schema.courses.facultyId, facultyId));
+  async getCoursesByFaculty(facultyId: string): Promise<CourseWithFaculty[]> {
+    const facultyAssignments = await db
+      .select()
+      .from(schema.courseFaculty)
+      .where(eq(schema.courseFaculty.facultyId, facultyId));
+    
+    if (facultyAssignments.length === 0) return [];
+    
+    const courseIds = facultyAssignments.map(cf => cf.courseId);
+    const courses = await db
+      .select()
+      .from(schema.courses)
+      .where(inArray(schema.courses.id, courseIds));
+    
+    return this.enrichCoursesWithFaculty(courses);
   }
 
-  async createCourse(course: InsertCourse): Promise<Course> {
+  async createCourse(course: InsertCourse, facultyIds: string[] = []): Promise<CourseWithFaculty> {
     const result = await db.insert(schema.courses).values(course).returning();
-    return result[0];
+    const newCourse = result[0];
+    
+    if (facultyIds.length > 0) {
+      await this.assignFacultyToCourse(newCourse.id, facultyIds);
+    }
+    
+    const enriched = await this.enrichCoursesWithFaculty([newCourse]);
+    return enriched[0];
   }
 
-  async updateCourse(id: string, updates: Partial<InsertCourse>): Promise<Course | undefined> {
+  async updateCourse(id: string, updates: Partial<InsertCourse>, facultyIds?: string[]): Promise<CourseWithFaculty | undefined> {
     const result = await db
       .update(schema.courses)
       .set({ ...updates, updatedAt: new Date() })
       .where(eq(schema.courses.id, id))
       .returning();
-    return result[0];
+    
+    if (!result[0]) return undefined;
+    
+    if (facultyIds !== undefined) {
+      await db.delete(schema.courseFaculty).where(eq(schema.courseFaculty.courseId, id));
+      if (facultyIds.length > 0) {
+        await this.assignFacultyToCourse(id, facultyIds);
+      }
+    }
+    
+    const enriched = await this.enrichCoursesWithFaculty([result[0]]);
+    return enriched[0];
   }
 
   async deleteCourse(id: string): Promise<boolean> {
@@ -223,8 +303,38 @@ export class DbStorage implements IStorage {
     return result.length > 0;
   }
 
-  async getCoursesByDepartment(departmentId: string): Promise<Course[]> {
-    return await db.select().from(schema.courses).where(eq(schema.courses.departmentId, departmentId));
+  async getCoursesByDepartment(departmentId: string): Promise<CourseWithFaculty[]> {
+    const courses = await db.select().from(schema.courses).where(eq(schema.courses.departmentId, departmentId));
+    return this.enrichCoursesWithFaculty(courses);
+  }
+
+  // Course Faculty Management
+  async getCourseFaculty(courseId: string): Promise<CourseFaculty[]> {
+    return await db.select().from(schema.courseFaculty).where(eq(schema.courseFaculty.courseId, courseId));
+  }
+
+  async assignFacultyToCourse(courseId: string, facultyIds: string[]): Promise<CourseFaculty[]> {
+    if (facultyIds.length === 0) return [];
+    
+    const assignments = facultyIds.map((facultyId, index) => ({
+      courseId,
+      facultyId,
+      isPrimary: index === 0,
+    }));
+    
+    const result = await db.insert(schema.courseFaculty).values(assignments).returning();
+    return result;
+  }
+
+  async removeFacultyFromCourse(courseId: string, facultyId: string): Promise<boolean> {
+    const result = await db
+      .delete(schema.courseFaculty)
+      .where(and(
+        eq(schema.courseFaculty.courseId, courseId),
+        eq(schema.courseFaculty.facultyId, facultyId)
+      ))
+      .returning();
+    return result.length > 0;
   }
 
   async getFacultyByDepartment(departmentId: string): Promise<User[]> {

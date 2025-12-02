@@ -310,7 +310,8 @@ export async function registerRoutes(
 
   app.post("/api/courses", async (req, res) => {
     try {
-      const course = await storage.createCourse(req.body);
+      const { facultyIds, ...courseData } = req.body;
+      const course = await storage.createCourse(courseData, facultyIds || []);
       res.status(201).json(course);
     } catch (error) {
       console.error("Error creating course:", error);
@@ -320,7 +321,8 @@ export async function registerRoutes(
 
   app.patch("/api/courses/:id", async (req, res) => {
     try {
-      const course = await storage.updateCourse(req.params.id, req.body);
+      const { facultyIds, ...courseData } = req.body;
+      const course = await storage.updateCourse(req.params.id, courseData, facultyIds);
       if (!course) {
         return res.status(404).json({ error: "Course not found" });
       }

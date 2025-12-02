@@ -54,7 +54,6 @@ export const courses = pgTable("courses", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
-  facultyId: varchar("faculty_id").references(() => users.id).notNull(),
   departmentId: varchar("department_id").references(() => departments.id),
   schedule: text("schedule"),
   room: text("room"),
@@ -73,6 +72,23 @@ export const insertCourseSchema = createInsertSchema(courses).omit({
 
 export type InsertCourse = z.infer<typeof insertCourseSchema>;
 export type Course = typeof courses.$inferSelect;
+
+// Course Faculty Assignments (Many-to-Many)
+export const courseFaculty = pgTable("course_faculty", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  courseId: varchar("course_id").references(() => courses.id, { onDelete: 'cascade' }).notNull(),
+  facultyId: varchar("faculty_id").references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  isPrimary: boolean("is_primary").default(false),
+  assignedAt: timestamp("assigned_at").defaultNow().notNull(),
+});
+
+export const insertCourseFacultySchema = createInsertSchema(courseFaculty).omit({
+  id: true,
+  assignedAt: true,
+});
+
+export type InsertCourseFaculty = z.infer<typeof insertCourseFacultySchema>;
+export type CourseFaculty = typeof courseFaculty.$inferSelect;
 
 // Course Enrollments Table
 export const courseEnrollments = pgTable("course_enrollments", {
