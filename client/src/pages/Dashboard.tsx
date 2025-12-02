@@ -15,7 +15,7 @@ import {
 import { 
   Users, GraduationCap, CalendarCheck, AlertTriangle, MapPin, Clock, 
   TrendingUp, TrendingDown, Building2, BookOpen, Calendar, ChevronRight,
-  FileText, Download, ChevronDown, X
+  FileText, Download, ChevronDown, X, User
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -156,6 +156,7 @@ export default function Dashboard() {
       courseId: string;
       courseCode: string;
       courseName: string;
+      facultyName: string;
       building: string;
       room: string;
       schedule: string;
@@ -174,11 +175,16 @@ export default function Dashboard() {
 
       // Only count finalized records (present or absent), skip pending
       const isFinalized = record.status === 'present' || record.status === 'absent';
+      
+      // Get primary faculty name or first faculty member
+      const primaryFaculty = course.faculty?.find((f: any) => f.isPrimary) || course.faculty?.[0];
+      const facultyName = primaryFaculty?.name || '';
 
       const existing = courseMap.get(record.courseId) || {
         courseId: record.courseId,
         courseCode: course.code || 'Unknown',
         courseName: course.name || 'Unknown Course',
+        facultyName,
         building: course.building || '',
         room: course.room || '',
         schedule: course.schedule || '',
@@ -411,6 +417,12 @@ export default function Dashboard() {
                         <CardDescription className="text-sm line-clamp-1">
                           {course.courseName}
                         </CardDescription>
+                        {course.facultyName && (
+                          <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                            <User className="w-3 h-3" />
+                            {course.facultyName}
+                          </p>
+                        )}
                       </div>
                       <div className={cn(
                         "text-2xl font-bold",
