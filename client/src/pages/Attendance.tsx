@@ -2094,6 +2094,7 @@ export default function Attendance() {
                       <TableHead>Student</TableHead>
                       <TableHead>Title</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead>Attending</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -2130,6 +2131,18 @@ export default function Attendance() {
                             student.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
                           )}>
                             {student.status}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <span className={cn(
+                            "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium",
+                            student.studentIntent === 'attending' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                            student.studentIntent === 'not_attending' && "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
+                            student.studentIntent === 'undecided' && "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
+                          )}>
+                            {student.studentIntent === 'attending' ? 'Yes' : 
+                             student.studentIntent === 'not_attending' ? 'Maybe Not' : 
+                             '—'}
                           </span>
                         </TableCell>
                         <TableCell className="text-right">
