@@ -515,7 +515,7 @@ export default function Dashboard() {
     ];
 
     const totalStudents = facultyCourses.reduce((sum, c) => sum + c.students, 0);
-    const avgAttendance = Math.round(facultyCourses.reduce((sum, c) => sum + c.avgAttendance, 0) / facultyCourses.length);
+    const avgCourseAttendance = Math.round(facultyCourses.reduce((sum, c) => sum + c.avgAttendance, 0) / facultyCourses.length);
 
     const weeklyTrend = [
       { day: 'Mon', attendance: 92 },
@@ -531,13 +531,20 @@ export default function Dashboard() {
       { time: '4:00 PM', course: 'Office Hours', room: 'Faculty Office', status: 'upcoming' },
     ];
 
+    const facultyAttendanceData = [
+      { month: 'Sep', present: 21, late: 1, absent: 0 },
+      { month: 'Oct', present: 22, late: 0, absent: 1 },
+      { month: 'Nov', present: 20, late: 1, absent: 1 },
+      { month: 'Dec', present: 1, late: 0, absent: 0 },
+    ];
+
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-heading font-bold text-foreground">Faculty Dashboard</h1>
             <p className="text-muted-foreground">
-              Welcome back, {currentUser?.name}. Here's your teaching overview for Fall 2024.
+              Welcome back, {currentUser?.name}. Here's your overview for Fall 2024.
             </p>
           </div>
           <Badge variant="outline" className="text-sm px-4 py-2">
@@ -546,54 +553,197 @@ export default function Dashboard() {
           </Badge>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-4">
-          <Card className="border-l-4 border-l-primary">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Active Courses</CardTitle>
-              <BookOpen className="h-4 w-4 text-primary" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{facultyCourses.length}</div>
-              <p className="text-xs text-muted-foreground">Fall 2024 Semester</p>
-            </CardContent>
-          </Card>
-          <Card className="border-l-4 border-l-green-500">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Students</CardTitle>
-              <GraduationCap className="h-4 w-4 text-green-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{totalStudents}</div>
-              <p className="text-xs text-muted-foreground">Across all courses</p>
-            </CardContent>
-          </Card>
-          <Card className="border-l-4 border-l-blue-500">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Avg Attendance</CardTitle>
-              <CalendarCheck className="h-4 w-4 text-blue-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{avgAttendance}%</div>
-              <p className="text-xs text-muted-foreground">This semester</p>
-            </CardContent>
-          </Card>
-          <Card className="border-l-4 border-l-amber-500">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Classes Today</CardTitle>
-              <Clock className="h-4 w-4 text-amber-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">2</div>
-              <p className="text-xs text-muted-foreground">Next: 2:00 PM</p>
-            </CardContent>
-          </Card>
+        {/* My Attendance Section */}
+        <div className="space-y-4">
+          <h2 className="text-xl font-semibold flex items-center gap-2">
+            <CalendarCheck className="w-5 h-5 text-primary" />
+            My Attendance
+          </h2>
+          <div className="grid gap-4 md:grid-cols-4">
+            <Card className="border-l-4 border-l-green-500">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Attendance Rate</CardTitle>
+                <CalendarCheck className="h-4 w-4 text-green-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-green-600">97%</div>
+                <p className="text-xs text-muted-foreground">This semester</p>
+              </CardContent>
+            </Card>
+            <Card className="border-l-4 border-l-blue-500">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Days Present</CardTitle>
+                <Users className="h-4 w-4 text-blue-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">64</div>
+                <p className="text-xs text-muted-foreground">This semester</p>
+              </CardContent>
+            </Card>
+            <Card className="border-l-4 border-l-amber-500">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Late Arrivals</CardTitle>
+                <Clock className="h-4 w-4 text-amber-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-amber-600">2</div>
+                <p className="text-xs text-muted-foreground">This semester</p>
+              </CardContent>
+            </Card>
+            <Card className="border-l-4 border-l-red-500">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Days Absent</CardTitle>
+                <AlertTriangle className="h-4 w-4 text-red-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-red-600">2</div>
+                <p className="text-xs text-muted-foreground">This semester</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>My Monthly Attendance</CardTitle>
+                <CardDescription>Your attendance record by month</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={200}>
+                  <BarChart data={facultyAttendanceData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                    <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} />
+                    <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} />
+                    <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
+                    <Bar dataKey="present" fill="#22c55e" radius={[4, 4, 0, 0]} name="Present" />
+                    <Bar dataKey="late" fill="#f59e0b" radius={[4, 4, 0, 0]} name="Late" />
+                    <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name="Absent" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Calendar className="w-5 h-5" />
+                  Today's Schedule
+                </CardTitle>
+                <CardDescription>{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {todaySchedule.map((item, i) => (
+                  <div 
+                    key={i} 
+                    className={cn(
+                      "flex items-center justify-between p-3 rounded-lg border",
+                      item.status === 'completed' ? 'bg-muted/50 border-muted' : 'bg-primary/5 border-primary/20'
+                    )}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={cn(
+                        "w-2 h-8 rounded-full",
+                        item.status === 'completed' ? 'bg-green-500' : 'bg-primary'
+                      )} />
+                      <div>
+                        <p className="font-medium text-sm">{item.course}</p>
+                        <p className="text-xs text-muted-foreground">{item.room}</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium text-sm">{item.time}</p>
+                      <p className={cn(
+                        "text-xs",
+                        item.status === 'completed' ? 'text-green-600' : 'text-primary'
+                      )}>
+                        {item.status === 'completed' ? 'Done' : 'Upcoming'}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-7">
-          <Card className="col-span-4">
+        {/* Alerts Section */}
+        {ALERTS.length > 0 && (
+          <Card className="border-destructive/50 bg-destructive/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-destructive flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5" />
+                Active Alerts
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-3">
+                {ALERTS.map((alert) => (
+                  <div key={alert.id} className="flex items-center gap-3 p-3 bg-background rounded-lg border border-destructive/20">
+                    <div className="w-2 h-8 bg-destructive rounded-full" />
+                    <div>
+                      <p className="font-medium text-destructive">{alert.type} Alert</p>
+                      <p className="text-xs text-muted-foreground">{alert.location} • {alert.time}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Teaching Overview Section */}
+        <div className="space-y-4">
+          <h2 className="text-xl font-semibold flex items-center gap-2">
+            <GraduationCap className="w-5 h-5 text-primary" />
+            Teaching Overview
+          </h2>
+          <div className="grid gap-4 md:grid-cols-4">
+            <Card className="border-l-4 border-l-primary">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Active Courses</CardTitle>
+                <BookOpen className="h-4 w-4 text-primary" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{facultyCourses.length}</div>
+                <p className="text-xs text-muted-foreground">Fall 2024 Semester</p>
+              </CardContent>
+            </Card>
+            <Card className="border-l-4 border-l-green-500">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Total Students</CardTitle>
+                <GraduationCap className="h-4 w-4 text-green-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{totalStudents}</div>
+                <p className="text-xs text-muted-foreground">Across all courses</p>
+              </CardContent>
+            </Card>
+            <Card className="border-l-4 border-l-blue-500">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Avg Course Attendance</CardTitle>
+                <CalendarCheck className="h-4 w-4 text-blue-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{avgCourseAttendance}%</div>
+                <p className="text-xs text-muted-foreground">Across your courses</p>
+              </CardContent>
+            </Card>
+            <Card className="border-l-4 border-l-amber-500">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Classes Today</CardTitle>
+                <Clock className="h-4 w-4 text-amber-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">2</div>
+                <p className="text-xs text-muted-foreground">Next: 2:00 PM</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
             <CardHeader>
-              <CardTitle>Weekly Attendance Trend</CardTitle>
-              <CardDescription>Average attendance across your courses this week</CardDescription>
+              <CardTitle>Student Attendance Trend</CardTitle>
+              <CardDescription>Average student attendance across your courses this week</CardDescription>
             </CardHeader>
             <CardContent>
               <ResponsiveContainer width="100%" height={250}>
@@ -608,117 +758,64 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
-          <Card className="col-span-3">
+          <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Calendar className="w-5 h-5" />
-                Today's Schedule
-              </CardTitle>
-              <CardDescription>{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</CardDescription>
+              <CardTitle>My Courses - Fall 2024</CardTitle>
+              <CardDescription>Active courses and their attendance statistics</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {todaySchedule.map((item, i) => (
-                <div 
-                  key={i} 
-                  className={cn(
-                    "flex items-center justify-between p-3 rounded-lg border",
-                    item.status === 'completed' ? 'bg-muted/50 border-muted' : 'bg-primary/5 border-primary/20'
-                  )}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={cn(
-                      "w-2 h-10 rounded-full",
-                      item.status === 'completed' ? 'bg-green-500' : 'bg-primary'
-                    )} />
-                    <div>
-                      <p className="font-medium">{item.course}</p>
-                      <p className="text-sm text-muted-foreground">{item.room}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-medium">{item.time}</p>
-                    <p className={cn(
-                      "text-xs",
-                      item.status === 'completed' ? 'text-green-600' : 'text-primary'
-                    )}>
-                      {item.status === 'completed' ? 'Completed' : 'Upcoming'}
-                    </p>
-                  </div>
-                </div>
-              ))}
-
-              {ALERTS.length > 0 && (
-                <div className="mt-4 p-3 bg-destructive/10 rounded-lg border border-destructive/20">
-                  <div className="flex items-center gap-2 text-destructive font-medium mb-2">
-                    <AlertTriangle className="w-4 h-4" />
-                    Active Alerts
-                  </div>
-                  {ALERTS.map(alert => (
-                    <p key={alert.id} className="text-sm text-destructive/80">{alert.type} - {alert.location}</p>
-                  ))}
-                </div>
-              )}
+            <CardContent>
+              <div className="grid gap-4 md:grid-cols-3">
+                {facultyCourses.map((course) => (
+                  <Card key={course.id} className="border hover:shadow-md transition-shadow">
+                    <CardHeader className="pb-2">
+                      <div className="flex items-center justify-between">
+                        <Badge variant="secondary">{course.code}</Badge>
+                        <span className={cn(
+                          "text-sm font-bold",
+                          course.avgAttendance >= 90 ? 'text-green-600' : course.avgAttendance >= 80 ? 'text-amber-600' : 'text-red-600'
+                        )}>
+                          {course.avgAttendance}%
+                        </span>
+                      </div>
+                      <CardTitle className="text-base mt-2">{course.name}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="pb-4">
+                      <div className="space-y-2 text-sm">
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <GraduationCap className="w-4 h-4" />
+                          <span>{course.students} students enrolled</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <Clock className="w-4 h-4" />
+                          <span>{course.schedule}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <MapPin className="w-4 h-4" />
+                          <span>{course.room}</span>
+                        </div>
+                      </div>
+                      <div className="mt-3">
+                        <div className="flex justify-between text-xs mb-1">
+                          <span>Attendance</span>
+                          <span>{course.avgAttendance}%</span>
+                        </div>
+                        <div className="h-2 bg-muted rounded-full overflow-hidden">
+                          <div 
+                            className={cn(
+                              "h-full rounded-full",
+                              course.avgAttendance >= 90 ? 'bg-green-500' : course.avgAttendance >= 80 ? 'bg-amber-500' : 'bg-red-500'
+                            )}
+                            style={{ width: `${course.avgAttendance}%` }}
+                          />
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
             </CardContent>
           </Card>
         </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>My Courses - Fall 2024</CardTitle>
-            <CardDescription>Active courses and their attendance statistics</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4 md:grid-cols-3">
-              {facultyCourses.map((course) => (
-                <Card key={course.id} className="border hover:shadow-md transition-shadow">
-                  <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between">
-                      <Badge variant="secondary">{course.code}</Badge>
-                      <span className={cn(
-                        "text-sm font-bold",
-                        course.avgAttendance >= 90 ? 'text-green-600' : course.avgAttendance >= 80 ? 'text-amber-600' : 'text-red-600'
-                      )}>
-                        {course.avgAttendance}%
-                      </span>
-                    </div>
-                    <CardTitle className="text-base mt-2">{course.name}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="pb-4">
-                    <div className="space-y-2 text-sm">
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <GraduationCap className="w-4 h-4" />
-                        <span>{course.students} students enrolled</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <Clock className="w-4 h-4" />
-                        <span>{course.schedule}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <MapPin className="w-4 h-4" />
-                        <span>{course.room}</span>
-                      </div>
-                    </div>
-                    <div className="mt-3">
-                      <div className="flex justify-between text-xs mb-1">
-                        <span>Attendance</span>
-                        <span>{course.avgAttendance}%</span>
-                      </div>
-                      <div className="h-2 bg-muted rounded-full overflow-hidden">
-                        <div 
-                          className={cn(
-                            "h-full rounded-full",
-                            course.avgAttendance >= 90 ? 'bg-green-500' : course.avgAttendance >= 80 ? 'bg-amber-500' : 'bg-red-500'
-                          )}
-                          style={{ width: `${course.avgAttendance}%` }}
-                        />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
       </div>
     );
   }
