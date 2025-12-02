@@ -49,7 +49,7 @@ export default function Attendance() {
   
   const isDeptAdmin = currentRole === 'dept_admin';
   const isFaculty = currentRole === 'faculty';
-  const isStaff = currentRole === 'staff';
+  const isStaff = currentRole === 'staff' || (currentUser?.roles?.includes('staff') && !currentUser?.roles?.includes('dept_admin') && !currentUser?.roles?.includes('faculty'));
 
   const { data: departments = [] } = useQuery<Department[]>({
     queryKey: ['departments'],
