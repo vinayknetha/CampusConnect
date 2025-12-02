@@ -916,7 +916,7 @@ export default function Attendance() {
   if (isStudent) {
     // Helper to parse schedule string like "Mon/Wed/Fri 9:00 AM - 10:00 AM"
     const parseSchedule = (schedule?: string) => {
-      if (!schedule) return { days: 'TBA', time: 'TBA' };
+      if (!schedule) return { days: ['TBA'], time: 'TBA' };
       
       // Try to match common patterns
       const patterns = [
@@ -927,11 +927,14 @@ export default function Attendance() {
       for (const pattern of patterns) {
         const match = schedule.match(pattern);
         if (match) {
-          return { days: match[1].trim(), time: match[2].trim() };
+          // Split days by / or space
+          const daysStr = match[1].trim();
+          const days = daysStr.split(/[\/\s]+/).filter(d => d.length > 0);
+          return { days, time: match[2].trim() };
         }
       }
       
-      return { days: schedule, time: '' };
+      return { days: [schedule], time: '' };
     };
 
     // Check which courses have active sessions
@@ -1088,20 +1091,27 @@ export default function Attendance() {
                           </div>
                           
                           {/* Schedule Info - Days and Time on separate lines */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
-                            <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2">
-                              <Calendar className="w-4 h-4 text-primary" />
-                              <div>
-                                <div className="text-xs text-muted-foreground uppercase tracking-wide">Days</div>
-                                <div className="text-sm font-medium">{parseSchedule(course.schedule).days}</div>
+                          <div className="space-y-2 mb-3">
+                            {/* Days Row */}
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-muted-foreground uppercase tracking-wide w-12">Days:</span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {parseSchedule(course.schedule).days.map((day, idx) => (
+                                  <span 
+                                    key={idx}
+                                    className="px-2.5 py-1 bg-primary/10 text-primary text-xs font-medium rounded-full border border-primary/20"
+                                  >
+                                    {day}
+                                  </span>
+                                ))}
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2">
-                              <Clock className="w-4 h-4 text-primary" />
-                              <div>
-                                <div className="text-xs text-muted-foreground uppercase tracking-wide">Time</div>
-                                <div className="text-sm font-medium">{parseSchedule(course.schedule).time || 'TBA'}</div>
-                              </div>
+                            {/* Time Row */}
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-muted-foreground uppercase tracking-wide w-12">Time:</span>
+                              <span className="px-3 py-1 bg-muted rounded-full text-sm font-medium">
+                                {parseSchedule(course.schedule).time || 'TBA'}
+                              </span>
                             </div>
                           </div>
                           
