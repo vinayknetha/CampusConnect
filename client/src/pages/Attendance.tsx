@@ -10,10 +10,11 @@ import { Badge } from '@/components/ui/badge';
 import { 
   MapPin, QrCode, ListChecks, MonitorPlay, Smartphone, 
   CheckCircle2, XCircle, UserCheck, UserX, RefreshCw, Camera,
-  Users, Calendar, Clock, Building2, Maximize2, Minimize2
+  Users, Calendar, Clock, Building2, Maximize2, Minimize2, Play, Square, AlertCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
+import QRCode from 'qrcode';
 
 interface User {
   id: string;
@@ -62,6 +63,17 @@ interface AttendeeRecord {
   checkInTime?: string;
 }
 
+interface AttendanceSession {
+  id: string;
+  courseId: string;
+  facultyId: string;
+  token: string;
+  status: string;
+  startsAt: string;
+  expiresAt: string;
+  refreshInterval: number;
+}
+
 export default function Attendance() {
   const { currentUser, currentRole } = useStore();
   const queryClient = useQueryClient();
@@ -99,6 +111,153 @@ export default function Attendance() {
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
+
+  // QR Session State
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
+  const [activeSession, setActiveSession] = useState<AttendanceSession | null>(null);
+  const [countdown, setCountdown] = useState(30);
+  const [sessionLoading, setSessionLoading] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
+  // Generate QR code from token
+  const generateQRCode = useCallback(async (token: string) => {
+    try {
+      const qrData = JSON.stringify({
+        type: 'campus_attendance',
+        token,
+        timestamp: Date.now()
+      });
+      const dataUrl = await QRCode.toDataURL(qrData, {
+        width: 400,
+        margin: 2,
+        color: {
+          dark: '#1453CC',
+          light: '#FFFFFF'
+        },
+        errorCorrectionLevel: 'H'
+      });
+      setQrCodeDataUrl(dataUrl);
+    } catch (err) {
+      console.error('QR generation error:', err);
+    }
+  }, []);
+
+  // Start session mutation
+  const startSessionMutation = useMutation({
+    mutationFn: async ({ courseId, facultyId }: { courseId: string; facultyId: string }) => {
+      const res = await fetch('/api/attendance/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ courseId, facultyId, durationMinutes: 90 }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || 'Failed to start session');
+      }
+      return res.json();
+    },
+    onSuccess: (session: AttendanceSession) => {
+      setActiveSession(session);
+      generateQRCode(session.token);
+      setCountdown(session.refreshInterval || 30);
+      setSessionError(null);
+    },
+    onError: (error: Error) => {
+      setSessionError(error.message);
+    }
+  });
+
+  // Refresh token mutation
+  const refreshTokenMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const res = await fetch(`/api/attendance/sessions/${sessionId}/refresh`, {
+        method: 'POST',
+      });
+      if (!res.ok) throw new Error('Failed to refresh token');
+      return res.json();
+    },
+    onSuccess: (session: AttendanceSession) => {
+      setActiveSession(session);
+      generateQRCode(session.token);
+      setCountdown(session.refreshInterval || 30);
+    }
+  });
+
+  // Close session mutation
+  const closeSessionMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const res = await fetch(`/api/attendance/sessions/${sessionId}/close`, {
+        method: 'POST',
+      });
+      if (!res.ok) throw new Error('Failed to close session');
+      return res.json();
+    },
+    onSuccess: () => {
+      setActiveSession(null);
+      setQrCodeDataUrl('');
+      setCountdown(30);
+      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
+    }
+  });
+
+  // Countdown timer for token refresh
+  useEffect(() => {
+    if (!activeSession) return;
+    
+    const timer = setInterval(() => {
+      setCountdown(prev => {
+        if (prev <= 1) {
+          refreshTokenMutation.mutate(activeSession.id);
+          return activeSession.refreshInterval || 30;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [activeSession, refreshTokenMutation]);
+
+  // Check for existing active session on course change
+  useEffect(() => {
+    if (!selectedCourse || !isFaculty) return;
+    
+    const checkActiveSession = async () => {
+      try {
+        const res = await fetch(`/api/attendance/sessions/active/${selectedCourse}`);
+        if (res.ok) {
+          const session = await res.json();
+          setActiveSession(session);
+          generateQRCode(session.token);
+          // Calculate remaining time
+          const expiresAt = new Date(session.expiresAt).getTime();
+          const now = Date.now();
+          const remaining = Math.floor((expiresAt - now) / 1000);
+          setCountdown(Math.min(remaining, session.refreshInterval || 30));
+        } else {
+          setActiveSession(null);
+          setQrCodeDataUrl('');
+        }
+      } catch (err) {
+        console.error('Error checking active session:', err);
+      }
+    };
+    
+    checkActiveSession();
+  }, [selectedCourse, isFaculty, generateQRCode]);
+
+  const handleStartSession = () => {
+    if (!selectedCourse || !currentUser?.id) return;
+    setSessionLoading(true);
+    startSessionMutation.mutate(
+      { courseId: selectedCourse, facultyId: currentUser.id },
+      { onSettled: () => setSessionLoading(false) }
+    );
+  };
+
+  const handleEndSession = () => {
+    if (!activeSession) return;
+    closeSessionMutation.mutate(activeSession.id);
+  };
 
   const { data: departments = [] } = useQuery<Department[]>({
     queryKey: ['departments'],
@@ -792,74 +951,182 @@ export default function Attendance() {
         </TabsList>
 
         <TabsContent value="qr" className="space-y-4 animate-in zoom-in-95 duration-300">
-          <div 
-            ref={qrContainerRef}
-            className={cn(
-              "grid md:grid-cols-2 gap-8 items-center",
-              isFullscreen && "flex flex-col justify-center items-center bg-white dark:bg-gray-900 p-8"
-            )}
-          >
-            <Card className={cn(
-              "border-2 border-primary/20 shadow-xl shadow-primary/5",
-              isFullscreen && "border-none shadow-none bg-transparent max-w-2xl"
-            )}>
-              <CardHeader className="text-center pb-2">
-                <CardTitle className={cn("text-primary", isFullscreen && "text-3xl")}>
-                  {course ? `${course.code} - ${course.name}` : 'Scan to Check In'}
-                </CardTitle>
-                <CardDescription className={isFullscreen ? "text-lg" : ""}>
-                  Dynamic QR Code refreshes every 30s
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col items-center pb-8">
-                <div className={cn(
-                  "bg-white p-4 rounded-xl shadow-inner border mb-4",
-                  isFullscreen && "p-8 shadow-2xl"
-                )}>
-                  <QrCode className={cn(
-                    "text-foreground",
-                    isFullscreen ? "w-96 h-96" : "w-64 h-64"
-                  )} strokeWidth={1.5} />
-                </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <RefreshCw className="w-3 h-3 animate-spin" /> 
-                  Refreshing in 12s...
-                </div>
-                {isFullscreen && (
-                  <Button 
-                    variant="outline" 
-                    size="lg" 
-                    className="mt-6 gap-2"
-                    onClick={handleFullscreen}
-                    data-testid="button-exit-fullscreen"
-                  >
-                    <Minimize2 className="w-5 h-5" />
-                    Exit Full Screen
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-            {!isFullscreen && (
-              <div className="space-y-6">
-                <h3 className="text-2xl font-bold font-heading">How it works</h3>
-                <ol className="space-y-4 list-decimal list-inside text-muted-foreground">
-                  <li className="pl-2">Project this screen on the classroom projector.</li>
-                  <li className="pl-2">Students open the Campus One app.</li>
-                  <li className="pl-2">They scan the code to mark themselves present instantly.</li>
-                  <li className="pl-2">Code changes frequently to prevent sharing.</li>
-                </ol>
-                <Button 
-                  className="w-full h-12 text-lg gap-2" 
-                  size="lg" 
-                  onClick={handleFullscreen}
-                  data-testid="button-fullscreen"
-                >
-                  <Maximize2 className="w-5 h-5" />
-                  Enlarge to Full Screen
-                </Button>
+          {!activeSession ? (
+            // No active session - show start button
+            <div className="max-w-lg mx-auto text-center py-12">
+              <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-primary/10 flex items-center justify-center">
+                <QrCode className="w-12 h-12 text-primary" />
               </div>
-            )}
-          </div>
+              <h2 className="text-2xl font-bold font-heading mb-3">Start QR Attendance Session</h2>
+              <p className="text-muted-foreground mb-8">
+                Generate a dynamic QR code for students to scan and mark their attendance. 
+                The code refreshes every 30 seconds to prevent sharing.
+              </p>
+              {sessionError && (
+                <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/50 rounded-lg text-red-600 dark:text-red-400 text-sm flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  {sessionError}
+                </div>
+              )}
+              <Button 
+                size="lg" 
+                className="h-14 px-8 text-lg gap-3"
+                onClick={handleStartSession}
+                disabled={sessionLoading || !selectedCourse}
+                data-testid="button-start-session"
+              >
+                {sessionLoading ? (
+                  <>
+                    <RefreshCw className="w-5 h-5 animate-spin" />
+                    Starting...
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-5 h-5" />
+                    Start Attendance Session
+                  </>
+                )}
+              </Button>
+              {!selectedCourse && (
+                <p className="text-sm text-amber-600 mt-3">Please select a course first</p>
+              )}
+            </div>
+          ) : (
+            // Active session - show QR code
+            <div 
+              ref={qrContainerRef}
+              className={cn(
+                "grid md:grid-cols-2 gap-8 items-center",
+                isFullscreen && "flex flex-col justify-center items-center bg-white dark:bg-gray-900 p-8 min-h-screen"
+              )}
+            >
+              <Card className={cn(
+                "border-2 border-primary/20 shadow-xl shadow-primary/5",
+                isFullscreen && "border-none shadow-none bg-transparent max-w-2xl"
+              )}>
+                <CardHeader className="text-center pb-2">
+                  <div className="flex items-center justify-center gap-2 mb-2">
+                    <span className="relative flex h-3 w-3">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                    </span>
+                    <span className="text-sm font-medium text-green-600 dark:text-green-400">Session Active</span>
+                  </div>
+                  <CardTitle className={cn("text-primary", isFullscreen && "text-3xl")}>
+                    {course ? `${course.code} - ${course.name}` : 'Scan to Check In'}
+                  </CardTitle>
+                  <CardDescription className={isFullscreen ? "text-lg" : ""}>
+                    Scan with your phone to mark attendance
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col items-center pb-8">
+                  <div className={cn(
+                    "bg-white p-4 rounded-xl shadow-inner border mb-4 relative",
+                    isFullscreen && "p-8 shadow-2xl"
+                  )}>
+                    {qrCodeDataUrl ? (
+                      <img 
+                        src={qrCodeDataUrl} 
+                        alt="Attendance QR Code"
+                        className={cn(
+                          "rounded-lg",
+                          isFullscreen ? "w-96 h-96" : "w-64 h-64"
+                        )}
+                        data-testid="img-qr-code"
+                      />
+                    ) : (
+                      <div className={cn(
+                        "flex items-center justify-center bg-muted rounded-lg",
+                        isFullscreen ? "w-96 h-96" : "w-64 h-64"
+                      )}>
+                        <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 text-sm">
+                    <div className={cn(
+                      "flex items-center gap-2 px-3 py-1.5 rounded-full",
+                      countdown <= 5 
+                        ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" 
+                        : "bg-muted text-muted-foreground"
+                    )}>
+                      <RefreshCw className={cn("w-3 h-3", countdown <= 5 && "animate-spin")} /> 
+                      Refreshing in {countdown}s
+                    </div>
+                  </div>
+                  {isFullscreen && (
+                    <div className="flex gap-3 mt-6">
+                      <Button 
+                        variant="outline" 
+                        size="lg" 
+                        className="gap-2"
+                        onClick={handleFullscreen}
+                        data-testid="button-exit-fullscreen"
+                      >
+                        <Minimize2 className="w-5 h-5" />
+                        Exit Full Screen
+                      </Button>
+                      <Button 
+                        variant="destructive" 
+                        size="lg" 
+                        className="gap-2"
+                        onClick={handleEndSession}
+                        data-testid="button-end-session-fullscreen"
+                      >
+                        <Square className="w-4 h-4" />
+                        End Session
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+              {!isFullscreen && (
+                <div className="space-y-6">
+                  <h3 className="text-2xl font-bold font-heading">How it works</h3>
+                  <ol className="space-y-4 list-decimal list-inside text-muted-foreground">
+                    <li className="pl-2">Project this screen on the classroom projector.</li>
+                    <li className="pl-2">Students open the Campus One app on their phones.</li>
+                    <li className="pl-2">They scan the QR code to mark themselves present instantly.</li>
+                    <li className="pl-2">Code changes every 30 seconds to prevent sharing.</li>
+                  </ol>
+                  <div className="flex gap-3">
+                    <Button 
+                      className="flex-1 h-12 text-lg gap-2" 
+                      size="lg" 
+                      onClick={handleFullscreen}
+                      data-testid="button-fullscreen"
+                    >
+                      <Maximize2 className="w-5 h-5" />
+                      Full Screen
+                    </Button>
+                    <Button 
+                      variant="destructive" 
+                      className="h-12 px-6 gap-2" 
+                      size="lg"
+                      onClick={handleEndSession}
+                      disabled={closeSessionMutation.isPending}
+                      data-testid="button-end-session"
+                    >
+                      <Square className="w-4 h-4" />
+                      End Session
+                    </Button>
+                  </div>
+                  <div className="p-4 bg-muted/50 rounded-lg border">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Session started:</span>
+                      <span className="font-medium">
+                        {activeSession.startsAt ? new Date(activeSession.startsAt).toLocaleTimeString() : 'Just now'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm mt-2">
+                      <span className="text-muted-foreground">Students checked in:</span>
+                      <span className="font-medium text-green-600">{stats.present}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="geo" className="animate-in zoom-in-95 duration-300">
