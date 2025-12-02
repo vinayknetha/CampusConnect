@@ -52,6 +52,9 @@ export interface CourseWithFaculty extends Course {
     id: string;
     facultyId: string;
     name: string;
+    email: string;
+    phone: string | null;
+    title: string | null;
     isPrimary: boolean;
   }>;
 }
@@ -231,12 +234,18 @@ export class DbStorage implements IStorage {
       const courseFacultyAssignments = allFacultyAssignments.filter(cf => cf.courseId === course.id);
       return {
         ...course,
-        faculty: courseFacultyAssignments.map(cf => ({
-          id: cf.id,
-          facultyId: cf.facultyId,
-          name: facultyMap.get(cf.facultyId)?.name || 'Unknown',
-          isPrimary: cf.isPrimary || false,
-        })),
+        faculty: courseFacultyAssignments.map(cf => {
+          const user = facultyMap.get(cf.facultyId);
+          return {
+            id: cf.id,
+            facultyId: cf.facultyId,
+            name: user?.name || 'Unknown',
+            email: user?.email || '',
+            phone: user?.phone || null,
+            title: user?.title || null,
+            isPrimary: cf.isPrimary || false,
+          };
+        }),
       };
     });
   }

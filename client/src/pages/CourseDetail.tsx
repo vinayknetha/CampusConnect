@@ -25,13 +25,18 @@ import {
   Calendar,
   MapPin,
   Clock,
-  Search
+  Search,
+  Mail,
+  Phone
 } from 'lucide-react';
 
 interface CourseFaculty {
   id: string;
   facultyId: string;
   name: string;
+  email: string;
+  phone: string | null;
+  title: string | null;
   isPrimary: boolean;
 }
 
@@ -604,25 +609,49 @@ export default function CourseDetailPage() {
                   </ScrollArea>
                 </>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-3">
                   {(course?.faculty || []).length === 0 ? (
                     <p className="text-sm text-muted-foreground text-center py-4">
                       No faculty assigned to this course
                     </p>
                   ) : (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="space-y-3">
                       {(course?.faculty || []).map((f) => (
-                        <Badge 
+                        <div 
                           key={f.id} 
-                          variant={f.isPrimary ? "default" : "secondary"} 
-                          className="py-1.5 px-3"
-                          data-testid={`faculty-badge-${f.facultyId}`}
+                          className="p-3 border rounded-lg bg-muted/30"
+                          data-testid={`faculty-card-${f.facultyId}`}
                         >
-                          {f.name}
-                          {f.isPrimary && (
-                            <span className="ml-1 text-xs opacity-80">(Primary)</span>
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className="font-medium">{f.name}</span>
+                            {f.isPrimary && (
+                              <Badge variant="default" className="text-xs">Primary</Badge>
+                            )}
+                          </div>
+                          {f.title && (
+                            <p className="text-sm text-muted-foreground mb-2">{f.title}</p>
                           )}
-                        </Badge>
+                          <div className="flex flex-col gap-1.5 text-sm">
+                            <a 
+                              href={`mailto:${f.email}`} 
+                              className="flex items-center gap-2 text-primary hover:underline"
+                              data-testid={`faculty-email-${f.facultyId}`}
+                            >
+                              <Mail className="w-4 h-4" />
+                              {f.email}
+                            </a>
+                            {f.phone && (
+                              <a 
+                                href={`tel:${f.phone}`} 
+                                className="flex items-center gap-2 text-primary hover:underline"
+                                data-testid={`faculty-phone-${f.facultyId}`}
+                              >
+                                <Phone className="w-4 h-4" />
+                                {f.phone}
+                              </a>
+                            )}
+                          </div>
+                        </div>
                       ))}
                     </div>
                   )}

@@ -9,6 +9,7 @@ export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
+  phone: text("phone"),
   password: text("password").notNull(),
   roles: text("roles").array().notNull().default(sql`ARRAY['student']::text[]`),
   avatar: text("avatar"),
