@@ -137,7 +137,7 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex gap-2">
-          {currentUser?.role === 'super_admin' && (
+          {currentRole === 'super_admin' && (
             <Button variant="destructive" className="shadow-lg shadow-destructive/20">
               <AlertTriangle className="mr-2 h-4 w-4" />
               Broadcast Emergency
