@@ -431,219 +431,19 @@ export default function CoursesPage() {
     );
   }
 
-  const CourseFormDialog = ({ isOpen, onClose, isEdit }: { isOpen: boolean; onClose: () => void; isEdit: boolean }) => (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{isEdit ? 'Edit Course' : 'Create New Course'}</DialogTitle>
-        </DialogHeader>
-        
-        <div className="space-y-4 py-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="code">Course Code *</Label>
-              <Input
-                id="code"
-                value={formData.code}
-                onChange={(e) => setFormData(prev => ({ ...prev, code: e.target.value }))}
-                placeholder="CS101"
-                data-testid="input-course-code"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="semester">Semester *</Label>
-              <Select
-                value={formData.semester}
-                onValueChange={(value) => setFormData(prev => ({ ...prev, semester: value }))}
-              >
-                <SelectTrigger data-testid="select-semester">
-                  <SelectValue placeholder="Select semester" />
-                </SelectTrigger>
-                <SelectContent>
-                  {SEMESTERS.map(sem => (
-                    <SelectItem key={sem} value={sem}>{sem}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+  const isFormDialogOpen = isCreateOpen || !!editingCourse;
+  const isEditMode = !!editingCourse;
 
-          <div className="space-y-2">
-            <Label htmlFor="name">Course Name *</Label>
-            <Input
-              id="name"
-              value={formData.name}
-              onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-              placeholder="Introduction to Computer Science"
-              data-testid="input-course-name"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Assigned Faculty * <span className="text-xs text-muted-foreground">(Select one or more)</span></Label>
-            {(formData.facultyIds?.length || 0) > 0 && (
-              <div className="flex flex-wrap gap-1 mb-2">
-                {(formData.facultyIds || []).map(fId => {
-                  const faculty = facultyList.find(f => f.id === fId);
-                  return faculty ? (
-                    <Badge key={fId} variant="secondary" className="flex items-center gap-1">
-                      {faculty.name}
-                      <button 
-                        type="button"
-                        onClick={() => toggleFaculty(fId)}
-                        className="ml-1 hover:text-destructive"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </Badge>
-                  ) : null;
-                })}
-              </div>
-            )}
-            <div className="border rounded-md max-h-40 overflow-y-auto" data-testid="faculty-list">
-              {facultyList.length === 0 ? (
-                <div className="p-3 text-sm text-muted-foreground text-center">
-                  No faculty members in this department
-                </div>
-              ) : (
-                facultyList.map(faculty => (
-                  <div 
-                    key={faculty.id}
-                    className={cn(
-                      "flex items-center gap-3 p-2 hover:bg-accent cursor-pointer transition-colors",
-                      (formData.facultyIds || []).includes(faculty.id) && "bg-accent"
-                    )}
-                    onClick={() => toggleFaculty(faculty.id)}
-                    data-testid={`faculty-option-${faculty.id}`}
-                  >
-                    <Checkbox 
-                      checked={(formData.facultyIds || []).includes(faculty.id)}
-                      onCheckedChange={() => toggleFaculty(faculty.id)}
-                    />
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">{faculty.name}</p>
-                      <p className="text-xs text-muted-foreground">{faculty.email}</p>
-                    </div>
-                    {(formData.facultyIds || [])[0] === faculty.id && (
-                      <Badge variant="outline" className="text-xs">Primary</Badge>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <Label>Schedule</Label>
-            <div className="space-y-3">
-              <div className="flex gap-2">
-                {DAYS.map(day => (
-                  <button
-                    key={day.id}
-                    type="button"
-                    onClick={() => toggleDay(day.id)}
-                    className={cn(
-                      "flex-1 py-2 px-3 text-sm font-medium rounded-md border transition-colors",
-                      formData.selectedDays.includes(day.id)
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background hover:bg-accent border-input"
-                    )}
-                    data-testid={`day-${day.id}`}
-                  >
-                    {day.label}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Start Time</Label>
-                  <Select
-                    value={formData.startTime}
-                    onValueChange={(value) => setFormData(prev => ({ ...prev, startTime: value }))}
-                  >
-                    <SelectTrigger data-testid="select-start-time">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TIME_OPTIONS.map(time => (
-                        <SelectItem key={time} value={time}>{time}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">End Time</Label>
-                  <Select
-                    value={formData.endTime}
-                    onValueChange={(value) => setFormData(prev => ({ ...prev, endTime: value }))}
-                  >
-                    <SelectTrigger data-testid="select-end-time">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TIME_OPTIONS.map(time => (
-                        <SelectItem key={time} value={time}>{time}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="maxStudents">Max Students</Label>
-            <Input
-              id="maxStudents"
-              type="number"
-              value={formData.maxStudents}
-              onChange={(e) => setFormData(prev => ({ ...prev, maxStudents: parseInt(e.target.value) || 30 }))}
-              data-testid="input-max-students"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="room">Room</Label>
-              <Input
-                id="room"
-                value={formData.room}
-                onChange={(e) => setFormData(prev => ({ ...prev, room: e.target.value }))}
-                placeholder="Room 101"
-                data-testid="input-room"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="building">Building</Label>
-              <Input
-                id="building"
-                value={formData.building}
-                onChange={(e) => setFormData(prev => ({ ...prev, building: e.target.value }))}
-                placeholder="Science Building"
-                data-testid="input-building"
-              />
-            </div>
-          </div>
-        </div>
-
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline" data-testid="button-cancel">Cancel</Button>
-          </DialogClose>
-          <Button 
-            onClick={handleSubmit}
-            disabled={createCourseMutation.isPending || updateCourseMutation.isPending}
-            data-testid="button-submit-course"
-          >
-            {(createCourseMutation.isPending || updateCourseMutation.isPending) && (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            )}
-            {isEdit ? 'Update Course' : 'Create Course'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+  const handleDialogClose = (open: boolean) => {
+    if (!open) {
+      if (editingCourse) {
+        setEditingCourse(null);
+      } else {
+        setIsCreateOpen(false);
+      }
+      resetForm();
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -827,23 +627,217 @@ export default function CoursesPage() {
         </CardContent>
       </Card>
 
-      <CourseFormDialog 
-        isOpen={isCreateOpen} 
-        onClose={() => {
-          setIsCreateOpen(false);
-          resetForm();
-        }}
-        isEdit={false}
-      />
+      <Dialog open={isFormDialogOpen} onOpenChange={handleDialogClose}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{isEditMode ? 'Edit Course' : 'Create New Course'}</DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="code">Course Code *</Label>
+                <Input
+                  id="code"
+                  value={formData.code}
+                  onChange={(e) => setFormData(prev => ({ ...prev, code: e.target.value }))}
+                  placeholder="CS101"
+                  data-testid="input-course-code"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="semester">Semester *</Label>
+                <Select
+                  value={formData.semester}
+                  onValueChange={(value) => setFormData(prev => ({ ...prev, semester: value }))}
+                >
+                  <SelectTrigger data-testid="select-semester">
+                    <SelectValue placeholder="Select semester" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SEMESTERS.map(sem => (
+                      <SelectItem key={sem} value={sem}>{sem}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
 
-      <CourseFormDialog 
-        isOpen={!!editingCourse} 
-        onClose={() => {
-          setEditingCourse(null);
-          resetForm();
-        }}
-        isEdit={true}
-      />
+            <div className="space-y-2">
+              <Label htmlFor="name">Course Name *</Label>
+              <Input
+                id="name"
+                value={formData.name}
+                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                placeholder="Introduction to Computer Science"
+                data-testid="input-course-name"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Assigned Faculty * <span className="text-xs text-muted-foreground">(Select one or more)</span></Label>
+              {(formData.facultyIds?.length || 0) > 0 && (
+                <div className="flex flex-wrap gap-1 mb-2">
+                  {(formData.facultyIds || []).map(fId => {
+                    const faculty = facultyList.find(f => f.id === fId);
+                    return faculty ? (
+                      <Badge key={fId} variant="secondary" className="flex items-center gap-1">
+                        {faculty.name}
+                        <button 
+                          type="button"
+                          onClick={() => toggleFaculty(fId)}
+                          className="ml-1 hover:text-destructive"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </Badge>
+                    ) : null;
+                  })}
+                </div>
+              )}
+              <div className="border rounded-md max-h-40 overflow-y-auto" data-testid="faculty-list">
+                {facultyList.length === 0 ? (
+                  <div className="p-3 text-sm text-muted-foreground text-center">
+                    No faculty members in this department
+                  </div>
+                ) : (
+                  facultyList.map(faculty => (
+                    <div 
+                      key={faculty.id}
+                      className={cn(
+                        "flex items-center gap-3 p-2 hover:bg-accent cursor-pointer transition-colors",
+                        (formData.facultyIds || []).includes(faculty.id) && "bg-accent"
+                      )}
+                      onClick={() => toggleFaculty(faculty.id)}
+                      data-testid={`faculty-option-${faculty.id}`}
+                    >
+                      <Checkbox 
+                        checked={(formData.facultyIds || []).includes(faculty.id)}
+                        onCheckedChange={() => toggleFaculty(faculty.id)}
+                      />
+                      <div className="flex-1">
+                        <p className="text-sm font-medium">{faculty.name}</p>
+                        <p className="text-xs text-muted-foreground">{faculty.email}</p>
+                      </div>
+                      {(formData.facultyIds || [])[0] === faculty.id && (
+                        <Badge variant="outline" className="text-xs">Primary</Badge>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <Label>Schedule</Label>
+              <div className="space-y-3">
+                <div className="flex gap-2">
+                  {DAYS.map(day => (
+                    <button
+                      key={day.id}
+                      type="button"
+                      onClick={() => toggleDay(day.id)}
+                      className={cn(
+                        "flex-1 py-2 px-3 text-sm font-medium rounded-md border transition-colors",
+                        formData.selectedDays.includes(day.id)
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background hover:bg-accent border-input"
+                      )}
+                      data-testid={`day-${day.id}`}
+                    >
+                      {day.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">Start Time</Label>
+                    <Select
+                      value={formData.startTime}
+                      onValueChange={(value) => setFormData(prev => ({ ...prev, startTime: value }))}
+                    >
+                      <SelectTrigger data-testid="select-start-time">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TIME_OPTIONS.map(time => (
+                          <SelectItem key={time} value={time}>{time}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">End Time</Label>
+                    <Select
+                      value={formData.endTime}
+                      onValueChange={(value) => setFormData(prev => ({ ...prev, endTime: value }))}
+                    >
+                      <SelectTrigger data-testid="select-end-time">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TIME_OPTIONS.map(time => (
+                          <SelectItem key={time} value={time}>{time}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="maxStudents">Max Students</Label>
+              <Input
+                id="maxStudents"
+                type="number"
+                value={formData.maxStudents}
+                onChange={(e) => setFormData(prev => ({ ...prev, maxStudents: parseInt(e.target.value) || 30 }))}
+                data-testid="input-max-students"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="room">Room</Label>
+                <Input
+                  id="room"
+                  value={formData.room}
+                  onChange={(e) => setFormData(prev => ({ ...prev, room: e.target.value }))}
+                  placeholder="Room 101"
+                  data-testid="input-room"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="building">Building</Label>
+                <Input
+                  id="building"
+                  value={formData.building}
+                  onChange={(e) => setFormData(prev => ({ ...prev, building: e.target.value }))}
+                  placeholder="Science Building"
+                  data-testid="input-building"
+                />
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline" data-testid="button-cancel">Cancel</Button>
+            </DialogClose>
+            <Button 
+              onClick={handleSubmit}
+              disabled={createCourseMutation.isPending || updateCourseMutation.isPending}
+              data-testid="button-submit-course"
+            >
+              {(createCourseMutation.isPending || updateCourseMutation.isPending) && (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              )}
+              {isEditMode ? 'Update Course' : 'Create Course'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
         <DialogContent>
