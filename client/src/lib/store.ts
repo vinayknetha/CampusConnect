@@ -2,10 +2,19 @@ import { create } from 'zustand';
 
 // Mock Data
 export const USERS = [
-  { id: 'u1', name: 'Dr. Sarah Conner', roles: ['super_admin'], email: 'sarah@campus.one', avatar: 'https://i.pravatar.cc/150?u=1' },
-  { id: 'u3', name: 'Alice Johnson', roles: ['dept_admin', 'faculty'], dept: 'Computer Science', email: 'alice@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=3' },
-  { id: 'u4', name: 'Dr. Robert Langdon', roles: ['faculty'], dept: 'History', email: 'robert@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=4' },
-  { id: 'u5', name: 'Emily Blunt', roles: ['student', 'faculty'], dept: 'Computer Science', email: 'emily@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=5' },
+  // Super Admin
+  { id: 'u1', name: 'Dr. Sarah Conner', roles: ['super_admin'], email: 'sarah@campus.one', avatar: 'https://i.pravatar.cc/150?u=1', title: 'Dean of Technology' },
+  
+  // Computer Science Dept
+  { id: 'u3', name: 'Alice Johnson', roles: ['dept_admin', 'faculty'], dept: 'Computer Science', email: 'alice@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=3', reportsTo: 'u1', title: 'Head of CS' },
+  { id: 'u6', name: 'Prof. Alan Turing', roles: ['faculty'], dept: 'Computer Science', email: 'alan@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=6', reportsTo: 'u3', title: 'Senior Professor' },
+  { id: 'u7', name: 'Dr. Grace Hopper', roles: ['faculty'], dept: 'Computer Science', email: 'grace@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=7', reportsTo: 'u3', title: 'Associate Professor' },
+  { id: 'u5', name: 'Emily Blunt', roles: ['student', 'faculty'], dept: 'Computer Science', email: 'emily@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=5', reportsTo: 'u6', title: 'PhD Student' },
+  { id: 'u8', name: 'David Lightman', roles: ['student'], dept: 'Computer Science', email: 'david@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=8', reportsTo: 'u6', title: 'Undergrad' },
+
+  // History Dept
+  { id: 'u9', name: 'Dr. Henry Jones', roles: ['dept_admin'], dept: 'History', email: 'henry@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=9', reportsTo: 'u1', title: 'Head of History' },
+  { id: 'u4', name: 'Dr. Robert Langdon', roles: ['faculty'], dept: 'History', email: 'robert@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=4', reportsTo: 'u9', title: 'Professor of Symbology' },
 ];
 
 export const COURSES = [

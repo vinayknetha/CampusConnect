@@ -6,6 +6,7 @@ import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
 import Attendance from "@/pages/Attendance";
 import Emergency from "@/pages/Emergency";
+import UsersPage from "@/pages/Users";
 import NotFound from "@/pages/not-found";
 import { Layout } from "@/components/layout/Layout";
 
@@ -23,6 +24,9 @@ function Router() {
       </Route>
       <Route path="/emergency">
         <Layout><Emergency /></Layout>
+      </Route>
+      <Route path="/users">
+        <Layout><UsersPage /></Layout>
       </Route>
       <Route path="/courses">
         {/* Reusing Dashboard for demo as placeholder */}
