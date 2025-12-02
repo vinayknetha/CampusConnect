@@ -947,8 +947,37 @@ export default function Attendance() {
       return allActiveSessions.some(s => s.courseId === courseId);
     };
 
-    // Use student's enrolled courses, or show all courses if not enrolled yet
-    const displayCourses = studentCourses.length > 0 ? studentCourses : courses.slice(0, 5);
+    // Helper to check if a course is scheduled for today
+    const isTodaysClass = (schedule?: string) => {
+      if (!schedule) return false;
+      
+      const today = new Date();
+      const dayOfWeek = today.getDay(); // 0=Sun, 1=Mon, 2=Tue, etc.
+      
+      const dayMappings: { [key: string]: number[] } = {
+        'sun': [0], 'sunday': [0],
+        'mon': [1], 'monday': [1], 'm': [1],
+        'tue': [2], 'tuesday': [2], 't': [2],
+        'wed': [3], 'wednesday': [3], 'w': [3],
+        'thu': [4], 'thursday': [4], 'th': [4],
+        'fri': [5], 'friday': [5], 'f': [5],
+        'sat': [6], 'saturday': [6],
+      };
+      
+      const scheduleLower = schedule.toLowerCase();
+      
+      for (const [dayStr, dayNums] of Object.entries(dayMappings)) {
+        if (scheduleLower.includes(dayStr) && dayNums.includes(dayOfWeek)) {
+          return true;
+        }
+      }
+      
+      return false;
+    };
+
+    // Use student's enrolled courses, filter to only today's classes
+    const allEnrolledCourses = studentCourses.length > 0 ? studentCourses : courses.slice(0, 5);
+    const displayCourses = allEnrolledCourses.filter(c => isTodaysClass(c.schedule));
 
     // Count active sessions only for student's enrolled courses
     const myActiveSessionsCount = allActiveSessions.filter(s => 
