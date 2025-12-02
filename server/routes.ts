@@ -3,6 +3,12 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAnnouncementSchema } from "@shared/schema";
 import { z } from "zod";
+import crypto from "crypto";
+
+// Token generation for QR sessions
+function generateSessionToken(): string {
+  return crypto.randomBytes(32).toString('base64url');
+}
 
 const ALLOWED_ANNOUNCEMENT_ROLES = ['super_admin', 'dept_admin', 'faculty'];
 
@@ -511,6 +517,176 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching attendance record:", error);
       res.status(500).json({ error: "Failed to fetch attendance record" });
+    }
+  });
+
+  // ====== QR-Based Attendance Session Routes ======
+  
+  // Start a new QR attendance session (faculty only)
+  app.post("/api/attendance/sessions", async (req, res) => {
+    try {
+      const { courseId, facultyId, durationMinutes = 60 } = req.body;
+      
+      if (!courseId || !facultyId) {
+        return res.status(400).json({ error: "courseId and facultyId are required" });
+      }
+      
+      // Check if there's already an active session for this course
+      const existingSession = await storage.getActiveSessionForCourse(courseId);
+      if (existingSession) {
+        return res.status(409).json({ 
+          error: "An active session already exists for this course",
+          session: existingSession
+        });
+      }
+      
+      const token = generateSessionToken();
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + durationMinutes * 60 * 1000);
+      
+      const session = await storage.createAttendanceSession({
+        courseId,
+        facultyId,
+        token,
+        status: 'active',
+        startsAt: now,
+        expiresAt,
+        refreshInterval: 30,
+        createdBy: facultyId,
+        modifiedBy: facultyId,
+      });
+      
+      res.status(201).json(session);
+    } catch (error) {
+      console.error("Error creating attendance session:", error);
+      res.status(500).json({ error: "Failed to create attendance session" });
+    }
+  });
+  
+  // Get active session for a course
+  app.get("/api/attendance/sessions/active/:courseId", async (req, res) => {
+    try {
+      const session = await storage.getActiveSessionForCourse(req.params.courseId);
+      if (!session) {
+        return res.status(404).json({ error: "No active session found for this course" });
+      }
+      res.json(session);
+    } catch (error) {
+      console.error("Error fetching active session:", error);
+      res.status(500).json({ error: "Failed to fetch active session" });
+    }
+  });
+  
+  // Refresh session token (for rotating QR codes)
+  app.post("/api/attendance/sessions/:sessionId/refresh", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const newToken = generateSessionToken();
+      const newExpiry = new Date(Date.now() + 30 * 1000); // 30 seconds
+      
+      const session = await storage.updateSessionToken(sessionId, newToken, newExpiry);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found" });
+      }
+      
+      res.json(session);
+    } catch (error) {
+      console.error("Error refreshing session token:", error);
+      res.status(500).json({ error: "Failed to refresh session token" });
+    }
+  });
+  
+  // Close a session (end attendance taking)
+  app.post("/api/attendance/sessions/:sessionId/close", async (req, res) => {
+    try {
+      const session = await storage.closeSession(req.params.sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found" });
+      }
+      res.json(session);
+    } catch (error) {
+      console.error("Error closing session:", error);
+      res.status(500).json({ error: "Failed to close session" });
+    }
+  });
+  
+  // Student scans QR code to mark attendance
+  app.post("/api/attendance/scan", async (req, res) => {
+    try {
+      const { token, studentId, location, geoVerified } = req.body;
+      
+      if (!token || !studentId) {
+        return res.status(400).json({ error: "token and studentId are required" });
+      }
+      
+      // Find session by token
+      const session = await storage.getSessionByToken(token);
+      if (!session) {
+        return res.status(404).json({ error: "Invalid or expired QR code" });
+      }
+      
+      // Check if session is still active
+      if (session.status !== 'active') {
+        return res.status(400).json({ error: "This attendance session has ended" });
+      }
+      
+      // Check if token has expired
+      const now = new Date();
+      if (new Date(session.expiresAt) < now) {
+        return res.status(400).json({ error: "QR code has expired. Please scan the new code." });
+      }
+      
+      // Check if student is enrolled in this course
+      const isEnrolled = await storage.isStudentEnrolled(session.courseId, studentId);
+      if (!isEnrolled) {
+        return res.status(403).json({ error: "You are not enrolled in this course" });
+      }
+      
+      // Check if student already marked attendance today
+      const today = new Date();
+      const alreadyMarked = await storage.hasStudentMarkedAttendance(session.courseId, studentId, today);
+      if (alreadyMarked) {
+        return res.status(409).json({ error: "Your attendance has already been marked for today" });
+      }
+      
+      // Mark attendance
+      const record = await storage.markAttendance({
+        courseId: session.courseId,
+        studentId,
+        status: 'present',
+        method: 'qr_scan',
+        markedBy: studentId,
+        location: location || null,
+        geoVerified: geoVerified || false,
+        notes: `QR attendance via session ${session.id}`,
+        createdBy: studentId,
+        modifiedBy: studentId,
+      });
+      
+      // Create notification for the student
+      try {
+        const course = await storage.getCourse(session.courseId);
+        const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        
+        await storage.createNotification({
+          userId: studentId,
+          type: 'success',
+          title: 'Attendance Marked: Present',
+          message: `Your attendance for ${course?.name || 'the course'} on ${todayStr} has been marked as present via QR scan.`,
+          isRead: false,
+        });
+      } catch (notifError) {
+        console.error("Error creating attendance notification:", notifError);
+      }
+      
+      res.status(201).json({ 
+        success: true, 
+        message: "Attendance marked successfully",
+        record 
+      });
+    } catch (error) {
+      console.error("Error scanning QR for attendance:", error);
+      res.status(500).json({ error: "Failed to mark attendance" });
     }
   });
 
