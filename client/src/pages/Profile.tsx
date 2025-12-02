@@ -249,19 +249,21 @@ export default function Profile() {
                         <AlertCircle className="w-5 h-5 text-amber-500" />
                         Photo Update Requires Approval
                       </AlertDialogTitle>
-                      <AlertDialogDescription className="text-left space-y-3">
-                        <p>
-                          To update your profile photo, you need to submit a request to your Department Administrator for approval.
-                        </p>
-                        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
-                          <p className="text-sm text-amber-800 dark:text-amber-300">
-                            <strong>Why is approval needed?</strong><br />
-                            Profile photos are used for official identification purposes, including attendance verification and ID cards. All photo changes must be verified by your department administration.
-                          </p>
+                      <AlertDialogDescription asChild>
+                        <div className="text-left space-y-3 text-muted-foreground">
+                          <span className="block">
+                            To update your profile photo, you need to submit a request to your Department Administrator for approval.
+                          </span>
+                          <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
+                            <span className="text-sm text-amber-800 dark:text-amber-300 block">
+                              <strong>Why is approval needed?</strong><br />
+                              Profile photos are used for official identification purposes, including attendance verification and ID cards. All photo changes must be verified by your department administration.
+                            </span>
+                          </div>
+                          <span className="text-sm block">
+                            Please contact your Department Admin or visit the administration office to submit a photo update request.
+                          </span>
                         </div>
-                        <p className="text-sm">
-                          Please contact your Department Admin or visit the administration office to submit a photo update request.
-                        </p>
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

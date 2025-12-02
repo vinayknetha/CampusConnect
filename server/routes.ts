@@ -256,6 +256,44 @@ export async function registerRoutes(
     }
   });
 
+  // Notifications API Routes
+  app.get("/api/notifications", async (req, res) => {
+    try {
+      const { userId } = req.query;
+      if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+      }
+      const notifications = await storage.getNotificationsByUser(userId as string);
+      res.json(notifications);
+    } catch (error) {
+      console.error("Error fetching notifications:", error);
+      res.status(500).json({ error: "Failed to fetch notifications" });
+    }
+  });
+
+  app.post("/api/notifications", async (req, res) => {
+    try {
+      const notification = await storage.createNotification(req.body);
+      res.status(201).json(notification);
+    } catch (error) {
+      console.error("Error creating notification:", error);
+      res.status(500).json({ error: "Failed to create notification" });
+    }
+  });
+
+  app.patch("/api/notifications/:id/read", async (req, res) => {
+    try {
+      const notification = await storage.markNotificationRead(req.params.id);
+      if (!notification) {
+        return res.status(404).json({ error: "Notification not found" });
+      }
+      res.json(notification);
+    } catch (error) {
+      console.error("Error marking notification as read:", error);
+      res.status(500).json({ error: "Failed to mark notification as read" });
+    }
+  });
+
   // Courses API Routes
   app.get("/api/courses", async (req, res) => {
     try {
@@ -437,6 +475,24 @@ export async function registerRoutes(
         geoVerified: geoVerified || false,
         notes,
       });
+      
+      // Create notification for the student
+      try {
+        const course = await storage.getCourse(courseId);
+        const statusText = status === 'present' ? 'Present' : status === 'absent' ? 'Absent' : status;
+        const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        
+        await storage.createNotification({
+          userId: studentId,
+          type: status === 'present' ? 'success' : 'warning',
+          title: `Attendance Marked: ${statusText}`,
+          message: `Your attendance for ${course?.name || 'the course'} on ${today} has been marked as ${statusText.toLowerCase()}.`,
+          isRead: false,
+        });
+      } catch (notifError) {
+        console.error("Error creating attendance notification:", notifError);
+        // Don't fail the attendance marking if notification fails
+      }
       
       res.status(201).json(record);
     } catch (error) {
