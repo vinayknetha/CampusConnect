@@ -529,9 +529,22 @@ export async function registerRoutes(
     }
   });
 
-  // System Settings API Routes
+  // Helper function to check super admin authorization
+  const checkSuperAdminAuth = async (req: any, res: any): Promise<boolean> => {
+    const userId = req.headers['x-user-id'] as string;
+    const userRole = req.headers['x-user-role'] as string;
+    
+    if (!userId || userRole !== 'super_admin') {
+      res.status(403).json({ error: "Access denied. Super Admin role required." });
+      return false;
+    }
+    return true;
+  };
+
+  // System Settings API Routes (Super Admin only)
   app.get("/api/settings", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const settings = await storage.getAllSettings();
       const settingsMap: Record<string, string> = {};
       settings.forEach(s => { settingsMap[s.key] = s.value; });
@@ -544,6 +557,7 @@ export async function registerRoutes(
 
   app.get("/api/settings/:key", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const setting = await storage.getSetting(req.params.key);
       if (!setting) {
         return res.status(404).json({ error: "Setting not found" });
@@ -557,6 +571,7 @@ export async function registerRoutes(
 
   app.put("/api/settings/:key", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const { value, updatedBy } = req.body;
       if (typeof value !== 'string') {
         return res.status(400).json({ error: "Value must be a string" });
@@ -571,6 +586,7 @@ export async function registerRoutes(
 
   app.post("/api/settings/batch", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const { settings, updatedBy } = req.body;
       if (!settings || typeof settings !== 'object') {
         return res.status(400).json({ error: "Settings object required" });
@@ -591,6 +607,7 @@ export async function registerRoutes(
 
   app.delete("/api/settings/:key", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const deleted = await storage.deleteSetting(req.params.key);
       if (!deleted) {
         return res.status(404).json({ error: "Setting not found" });
@@ -602,9 +619,10 @@ export async function registerRoutes(
     }
   });
 
-  // Holidays API Routes
+  // Holidays API Routes (Read accessible to all, Write for Super Admin only)
   app.get("/api/holidays", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const { year } = req.query;
       if (year && typeof year === 'string') {
         const holidays = await storage.getHolidaysByYear(parseInt(year));
@@ -634,6 +652,7 @@ export async function registerRoutes(
 
   app.post("/api/holidays", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const { name, date, isRecurring, createdBy } = req.body;
       if (!name || !date) {
         return res.status(400).json({ error: "Name and date are required" });
@@ -653,6 +672,7 @@ export async function registerRoutes(
 
   app.patch("/api/holidays/:id", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const updates: any = {};
       if (req.body.name) updates.name = req.body.name;
       if (req.body.date) updates.date = new Date(req.body.date);
@@ -671,6 +691,7 @@ export async function registerRoutes(
 
   app.delete("/api/holidays/:id", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const deleted = await storage.deleteHoliday(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Holiday not found" });
@@ -682,9 +703,10 @@ export async function registerRoutes(
     }
   });
 
-  // Buildings API Routes
+  // Buildings API Routes (Read accessible to all, Write for Super Admin only)
   app.get("/api/buildings", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const { active } = req.query;
       if (active === 'true') {
         const buildings = await storage.getActiveBuildings();
@@ -713,6 +735,7 @@ export async function registerRoutes(
 
   app.post("/api/buildings", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const { name, code, address, floors, isActive } = req.body;
       if (!name || !code) {
         return res.status(400).json({ error: "Name and code are required" });
@@ -733,6 +756,7 @@ export async function registerRoutes(
 
   app.patch("/api/buildings/:id", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const building = await storage.updateBuilding(req.params.id, req.body);
       if (!building) {
         return res.status(404).json({ error: "Building not found" });
@@ -746,6 +770,7 @@ export async function registerRoutes(
 
   app.delete("/api/buildings/:id", async (req, res) => {
     try {
+      if (!await checkSuperAdminAuth(req, res)) return;
       const deleted = await storage.deleteBuilding(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Building not found" });

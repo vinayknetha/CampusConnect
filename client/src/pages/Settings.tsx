@@ -87,31 +87,40 @@ export default function Settings() {
   
   const isSuperAdmin = currentRole === 'super_admin';
 
+  const getAuthHeaders = () => ({
+    'Content-Type': 'application/json',
+    'X-User-Id': currentUser?.id || '',
+    'X-User-Role': currentRole || '',
+  });
+
   const { data: settings = {}, isLoading: settingsLoading } = useQuery({
     queryKey: ['/api/settings'],
     queryFn: async () => {
-      const res = await fetch('/api/settings');
+      const res = await fetch('/api/settings', { headers: getAuthHeaders() });
       if (!res.ok) throw new Error('Failed to fetch settings');
       return res.json();
     },
+    enabled: isSuperAdmin,
   });
 
   const { data: holidays = [], isLoading: holidaysLoading } = useQuery({
     queryKey: ['/api/holidays'],
     queryFn: async () => {
-      const res = await fetch('/api/holidays');
+      const res = await fetch('/api/holidays', { headers: getAuthHeaders() });
       if (!res.ok) throw new Error('Failed to fetch holidays');
       return res.json();
     },
+    enabled: isSuperAdmin,
   });
 
   const { data: buildings = [], isLoading: buildingsLoading } = useQuery({
     queryKey: ['/api/buildings'],
     queryFn: async () => {
-      const res = await fetch('/api/buildings');
+      const res = await fetch('/api/buildings', { headers: getAuthHeaders() });
       if (!res.ok) throw new Error('Failed to fetch buildings');
       return res.json();
     },
+    enabled: isSuperAdmin,
   });
 
   useEffect(() => {
@@ -127,7 +136,7 @@ export default function Settings() {
     mutationFn: async (settingsToSave: Record<string, string>) => {
       const res = await fetch('/api/settings/batch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ settings: settingsToSave, updatedBy: currentUser?.id }),
       });
       if (!res.ok) throw new Error('Failed to save settings');
@@ -146,7 +155,7 @@ export default function Settings() {
     mutationFn: async (holiday: { name: string; date: string; isRecurring: boolean }) => {
       const res = await fetch('/api/holidays', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ ...holiday, createdBy: currentUser?.id }),
       });
       if (!res.ok) throw new Error('Failed to create holiday');
@@ -167,7 +176,7 @@ export default function Settings() {
 
   const deleteHolidayMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/holidays/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/holidays/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
       if (!res.ok) throw new Error('Failed to delete holiday');
       return res.json();
     },
@@ -184,7 +193,7 @@ export default function Settings() {
     mutationFn: async (building: { name: string; code: string; address?: string; floors?: number }) => {
       const res = await fetch('/api/buildings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify(building),
       });
       if (!res.ok) throw new Error('Failed to create building');
@@ -208,7 +217,7 @@ export default function Settings() {
     mutationFn: async ({ id, ...updates }: Partial<Building> & { id: string }) => {
       const res = await fetch(`/api/buildings/${id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify(updates),
       });
       if (!res.ok) throw new Error('Failed to update building');
@@ -226,7 +235,7 @@ export default function Settings() {
 
   const deleteBuildingMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/buildings/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/buildings/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
       if (!res.ok) throw new Error('Failed to delete building');
       return res.json();
     },
