@@ -58,7 +58,7 @@ interface AttendeeRecord {
   email: string;
   title?: string | null;
   avatar?: string | null;
-  status: 'present' | 'absent' | 'late' | 'pending';
+  status: 'present' | 'absent' | 'pending';
   checkInTime?: string;
 }
 
@@ -148,13 +148,14 @@ export default function Attendance() {
     );
   }, [allUsers, userDepartment]);
 
-  const [attendanceRecords, setAttendanceRecords] = useState<Record<string, 'present' | 'absent' | 'late' | 'pending'>>({});
+  const [attendanceRecords, setAttendanceRecords] = useState<Record<string, 'present' | 'absent' | 'pending'>>({});
 
   useEffect(() => {
     if (courseAttendance.length > 0) {
-      const records: Record<string, 'present' | 'absent' | 'late' | 'pending'> = {};
+      const records: Record<string, 'present' | 'absent' | 'pending'> = {};
       courseAttendance.forEach(record => {
-        records[record.studentId] = record.status as 'present' | 'absent' | 'late' | 'pending';
+        const status = record.status === 'late' ? 'present' : record.status;
+        records[record.studentId] = status as 'present' | 'absent' | 'pending';
       });
       setAttendanceRecords(records);
     }
@@ -213,9 +214,20 @@ export default function Attendance() {
     [attendees]
   );
 
-  const handleMarkAttendance = (userId: string, status: 'present' | 'absent' | 'late') => {
+  const handleMarkAttendance = (userId: string, status: 'present' | 'absent') => {
     setAttendanceRecords(prev => ({ ...prev, [userId]: status }));
     markAttendanceMutation.mutate({ studentId: userId, status });
+  };
+
+  const handleMarkAllPresent = () => {
+    const updates: Record<string, 'present' | 'absent' | 'pending'> = {};
+    attendees.forEach(student => {
+      if (student.status !== 'present') {
+        updates[student.id] = 'present';
+        markAttendanceMutation.mutate({ studentId: student.id, status: 'present' });
+      }
+    });
+    setAttendanceRecords(prev => ({ ...prev, ...updates }));
   };
 
   const handleSwipe = (direction: 'left' | 'right') => {
@@ -228,9 +240,8 @@ export default function Attendance() {
   const stats = useMemo(() => {
     const present = attendees.filter(a => a.status === 'present').length;
     const absent = attendees.filter(a => a.status === 'absent').length;
-    const late = attendees.filter(a => a.status === 'late').length;
     const pending = attendees.filter(a => a.status === 'pending').length;
-    return { present, absent, late, pending, total: attendees.length };
+    return { present, absent, pending, total: attendees.length };
   }, [attendees]);
 
   const course = courses.find(c => c.id === selectedCourse);
@@ -260,7 +271,7 @@ export default function Attendance() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <Card className="bg-card">
             <CardContent className="p-4 text-center">
               <div className="text-3xl font-bold text-foreground">{stats.total}</div>
@@ -277,12 +288,6 @@ export default function Attendance() {
             <CardContent className="p-4 text-center">
               <div className="text-3xl font-bold text-red-700 dark:text-red-400">{stats.absent}</div>
               <div className="text-sm text-red-600 dark:text-red-500">Absent</div>
-            </CardContent>
-          </Card>
-          <Card className="bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900/50">
-            <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-amber-700 dark:text-amber-400">{stats.late}</div>
-              <div className="text-sm text-amber-600 dark:text-amber-500">Late</div>
             </CardContent>
           </Card>
           <Card className="bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700">
@@ -313,7 +318,13 @@ export default function Attendance() {
                   <CardTitle>Faculty & Staff Attendance</CardTitle>
                   <CardDescription>Mark attendance for {new Date(selectedDate).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</CardDescription>
                 </div>
-                <Button variant="outline" size="sm" className="gap-2" data-testid="button-mark-all-present">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="gap-2" 
+                  onClick={handleMarkAllPresent}
+                  data-testid="button-mark-all-present"
+                >
                   <CheckCircle2 className="w-4 h-4" /> Mark All Present
                 </Button>
               </CardHeader>
@@ -363,7 +374,6 @@ export default function Attendance() {
                               "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize",
                               person.status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
                               person.status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-                              person.status === 'late' && "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
                               person.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
                             )}>
                               {person.status}
@@ -384,20 +394,6 @@ export default function Attendance() {
                                 data-testid={`button-present-${person.id}`}
                               >
                                 <CheckCircle2 className="w-4 h-4" />
-                              </Button>
-                              <Button 
-                                size="sm" 
-                                variant={person.status === 'late' ? 'default' : 'ghost'}
-                                className={cn(
-                                  "h-8 w-8 p-0",
-                                  person.status === 'late' 
-                                    ? "bg-amber-600 hover:bg-amber-700 text-white" 
-                                    : "hover:bg-amber-100 hover:text-amber-600"
-                                )}
-                                onClick={() => handleMarkAttendance(person.id, 'late')}
-                                data-testid={`button-late-${person.id}`}
-                              >
-                                <Clock className="w-4 h-4" />
                               </Button>
                               <Button 
                                 size="sm" 
@@ -600,18 +596,12 @@ export default function Attendance() {
         
         // Generate random status (mostly present)
         const rand = Math.random();
-        let status: 'present' | 'absent' | 'late' = 'present';
+        let status: 'present' | 'absent' = 'present';
         let checkInTime = '09:00 AM';
         
         if (rand > 0.9) {
           status = 'absent';
           checkInTime = '-';
-        } else if (rand > 0.75) {
-          status = 'late';
-          const lateMinutes = Math.floor(Math.random() * 45) + 15;
-          const hours = 9 + Math.floor(lateMinutes / 60);
-          const mins = lateMinutes % 60;
-          checkInTime = `${hours > 12 ? hours - 12 : hours}:${mins.toString().padStart(2, '0')} ${hours >= 12 ? 'PM' : 'AM'}`;
         } else {
           const earlyMinutes = Math.floor(Math.random() * 30);
           const hours = 8 + Math.floor((30 + earlyMinutes) / 60);
@@ -632,10 +622,9 @@ export default function Attendance() {
     
     const attendanceHistory = generateAttendanceHistory();
     const presentDays = attendanceHistory.filter(r => r.status === 'present').length;
-    const lateDays = attendanceHistory.filter(r => r.status === 'late').length;
     const absentDays = attendanceHistory.filter(r => r.status === 'absent').length;
     const totalDays = attendanceHistory.length;
-    const attendanceRate = totalDays > 0 ? Math.round(((presentDays + lateDays) / totalDays) * 100) : 0;
+    const attendanceRate = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0;
     
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
@@ -652,7 +641,7 @@ export default function Attendance() {
           </Badge>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <Card className="bg-card">
             <CardContent className="p-4 text-center">
               <div className="text-3xl font-bold text-foreground">{totalDays}</div>
@@ -663,12 +652,6 @@ export default function Attendance() {
             <CardContent className="p-4 text-center">
               <div className="text-3xl font-bold text-green-700 dark:text-green-400">{presentDays}</div>
               <div className="text-sm text-green-600 dark:text-green-500">Present</div>
-            </CardContent>
-          </Card>
-          <Card className="bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900/50">
-            <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-amber-700 dark:text-amber-400">{lateDays}</div>
-              <div className="text-sm text-amber-600 dark:text-amber-500">Late</div>
             </CardContent>
           </Card>
           <Card className="bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/50">
@@ -714,15 +697,13 @@ export default function Attendance() {
                     <TableCell>{record.dayName}</TableCell>
                     <TableCell>
                       <Badge 
-                        variant={record.status === 'present' ? 'default' : record.status === 'late' ? 'secondary' : 'destructive'}
+                        variant={record.status === 'present' ? 'default' : 'destructive'}
                         className={cn(
                           record.status === 'present' && 'bg-green-100 text-green-700 hover:bg-green-100',
-                          record.status === 'late' && 'bg-amber-100 text-amber-700 hover:bg-amber-100',
                           record.status === 'absent' && 'bg-red-100 text-red-700 hover:bg-red-100'
                         )}
                       >
                         {record.status === 'present' && <CheckCircle2 className="w-3 h-3 mr-1" />}
-                        {record.status === 'late' && <Clock className="w-3 h-3 mr-1" />}
                         {record.status === 'absent' && <XCircle className="w-3 h-3 mr-1" />}
                         {record.status.charAt(0).toUpperCase() + record.status.slice(1)}
                       </Badge>
@@ -846,7 +827,7 @@ export default function Attendance() {
         </TabsContent>
 
         <TabsContent value="list" className="animate-in zoom-in-95 duration-300">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             <Card className="bg-card">
               <CardContent className="p-4 text-center">
                 <div className="text-3xl font-bold text-foreground">{stats.total}</div>
@@ -865,12 +846,6 @@ export default function Attendance() {
                 <div className="text-sm text-red-600 dark:text-red-500">Absent</div>
               </CardContent>
             </Card>
-            <Card className="bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900/50">
-              <CardContent className="p-4 text-center">
-                <div className="text-3xl font-bold text-amber-700 dark:text-amber-400">{stats.late}</div>
-                <div className="text-sm text-amber-600 dark:text-amber-500">Late</div>
-              </CardContent>
-            </Card>
             <Card className="bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700">
               <CardContent className="p-4 text-center">
                 <div className="text-3xl font-bold text-gray-700 dark:text-gray-300">{stats.pending}</div>
@@ -886,14 +861,26 @@ export default function Attendance() {
                   {course ? `${course.code} - ${course.name}` : 'Select a course to view enrolled students'}
                 </CardDescription>
               </div>
-              <Button 
-                variant="outline" 
-                size="sm" 
-                className="gap-2"
-                onClick={() => queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] })}
-              >
-                <RefreshCw className="w-4 h-4" /> Sync
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button 
+                  variant="default" 
+                  size="sm" 
+                  className="gap-2 bg-green-600 hover:bg-green-700"
+                  onClick={handleMarkAllPresent}
+                  disabled={attendees.length === 0}
+                  data-testid="button-mark-all-present-faculty"
+                >
+                  <CheckCircle2 className="w-4 h-4" /> Mark All Present
+                </Button>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="gap-2"
+                  onClick={() => queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] })}
+                >
+                  <RefreshCw className="w-4 h-4" /> Sync
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
               {loadingStudents ? (
@@ -946,7 +933,6 @@ export default function Attendance() {
                             "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium capitalize",
                             student.status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
                             student.status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-                            student.status === 'late' && "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400",
                             student.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
                           )}>
                             {student.status}
@@ -967,20 +953,6 @@ export default function Attendance() {
                               data-testid={`button-present-${student.id}`}
                             >
                               <CheckCircle2 className="w-4 h-4" />
-                            </Button>
-                            <Button 
-                              size="sm" 
-                              variant={student.status === 'late' ? 'default' : 'ghost'}
-                              className={cn(
-                                "h-8 w-8 p-0",
-                                student.status === 'late' 
-                                  ? "bg-amber-600 hover:bg-amber-700 text-white" 
-                                  : "hover:bg-amber-100 hover:text-amber-600"
-                              )}
-                              onClick={() => handleMarkAttendance(student.id, 'late')}
-                              data-testid={`button-late-${student.id}`}
-                            >
-                              <Clock className="w-4 h-4" />
                             </Button>
                             <Button 
                               size="sm" 
