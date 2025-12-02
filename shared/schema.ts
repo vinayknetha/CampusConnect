@@ -164,6 +164,7 @@ export const attendanceRecords = pgTable("attendance_records", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   courseId: varchar("course_id").references(() => courses.id, { onDelete: 'cascade' }).notNull(),
   studentId: varchar("student_id").references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  sessionId: varchar("session_id"), // References attendance_sessions.id
   status: text("status").notNull(), // 'present', 'absent', 'late', 'pending'
   markedAt: timestamp("marked_at").defaultNow().notNull(),
   markedBy: varchar("marked_by").references(() => users.id),
@@ -171,6 +172,8 @@ export const attendanceRecords = pgTable("attendance_records", {
   location: text("location"),
   geoVerified: boolean("geo_verified").default(false),
   notes: text("notes"),
+  sessionStartTime: text("session_start_time"), // Store the session time slot for history display
+  sessionEndTime: text("session_end_time"), // Store the session time slot for history display
   // Audit columns
   createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
