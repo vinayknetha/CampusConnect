@@ -556,12 +556,12 @@ export class DbStorage implements IStorage {
       .where(eq(schema.courseEnrollments.studentId, userId));
     const enrolledCourseIds = enrollments.map(e => e.courseId);
     
-    // Get courses taught by this user (if faculty)
+    // Get courses taught by this user (if faculty) - using courseFaculty junction table
     const taughtCourses = await db
-      .select({ id: schema.courses.id })
-      .from(schema.courses)
-      .where(eq(schema.courses.facultyId, userId));
-    const taughtCourseIds = taughtCourses.map(c => c.id);
+      .select({ courseId: schema.courseFaculty.courseId })
+      .from(schema.courseFaculty)
+      .where(eq(schema.courseFaculty.facultyId, userId));
+    const taughtCourseIds = taughtCourses.map(c => c.courseId);
     
     const allCourseIds = [...new Set([...enrolledCourseIds, ...taughtCourseIds])];
     
