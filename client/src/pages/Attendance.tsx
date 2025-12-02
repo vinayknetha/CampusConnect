@@ -915,6 +915,11 @@ export default function Attendance() {
     // Use student's enrolled courses, or show all courses if not enrolled yet
     const displayCourses = studentCourses.length > 0 ? studentCourses : courses.slice(0, 5);
 
+    // Count active sessions only for student's enrolled courses
+    const myActiveSessionsCount = allActiveSessions.filter(s => 
+      displayCourses.some(c => c.id === s.courseId)
+    ).length;
+
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -1002,10 +1007,10 @@ export default function Attendance() {
                   {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
                 </CardDescription>
               </div>
-              {allActiveSessions.length > 0 && (
+              {myActiveSessionsCount > 0 && (
                 <Badge className="bg-green-600 text-white animate-pulse">
                   <div className="w-2 h-2 bg-white rounded-full mr-2" />
-                  {allActiveSessions.length} Active Session{allActiveSessions.length > 1 ? 's' : ''}
+                  {myActiveSessionsCount} Active Session{myActiveSessionsCount > 1 ? 's' : ''}
                 </Badge>
               )}
             </div>
@@ -1143,7 +1148,7 @@ export default function Attendance() {
           <Card className="bg-primary/5 border-primary/20">
             <CardContent className="p-4 text-center">
               <div className="text-3xl font-bold text-primary">
-                {allActiveSessions.length}
+                {myActiveSessionsCount}
               </div>
               <div className="text-sm text-primary/80">Active Sessions</div>
             </CardContent>
