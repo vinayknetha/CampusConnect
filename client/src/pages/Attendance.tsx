@@ -944,6 +944,8 @@ export default function Attendance() {
     // Check which courses have active sessions
     const getAttendanceStatus = (courseId: string) => {
       const record = studentTodayAttendance.find(r => r.courseId === courseId);
+      // Treat 'cancelled' as no record (student undid their "not attending" choice)
+      if (record && record.status === 'cancelled') return null;
       return record ? record.status : null;
     };
 
@@ -1197,9 +1199,38 @@ export default function Attendance() {
                             Present
                           </Badge>
                         ) : status === 'absent' ? (
-                          <Badge className="bg-orange-500 text-white px-3 py-1.5 text-xs">
+                          <Badge 
+                            className={cn(
+                              "bg-orange-500 text-white px-3 py-1.5 text-xs",
+                              !isActive && "cursor-pointer hover:bg-orange-600"
+                            )}
+                            onClick={async () => {
+                              if (isActive) return;
+                              const record = studentTodayAttendance.find(r => r.courseId === course.id);
+                              if (record) {
+                                try {
+                                  const res = await fetch(`/api/attendance/${record.id}`, {
+                                    method: 'PATCH',
+                                    headers: { 
+                                      'Content-Type': 'application/json',
+                                      'x-user-id': currentUser?.id || '' 
+                                    },
+                                    body: JSON.stringify({ status: 'cancelled' })
+                                  });
+                                  if (res.ok) {
+                                    queryClient.invalidateQueries({ queryKey: ['student-attendance-today'] });
+                                    setScanResult({ success: true, message: `Reverted to Not Started for ${course.name}` });
+                                  }
+                                } catch (error) {
+                                  console.error('Error reverting status:', error);
+                                }
+                              }
+                            }}
+                            title={!isActive ? "Click to revert to Not Started" : undefined}
+                          >
                             <XCircle className="w-3.5 h-3.5 mr-1.5" />
                             Not Attending
+                            {!isActive && <span className="ml-1 text-[10px] opacity-75">(tap to undo)</span>}
                           </Badge>
                         ) : isActive ? (
                           <Badge className="bg-primary text-white px-3 py-1.5 text-xs animate-pulse">

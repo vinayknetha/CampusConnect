@@ -544,6 +544,24 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/attendance/:id", async (req, res) => {
+    try {
+      const record = await storage.getAttendanceRecord(req.params.id);
+      if (!record) {
+        return res.status(404).json({ error: "Attendance record not found" });
+      }
+      const { status } = req.body;
+      if (!status) {
+        return res.status(400).json({ error: "Status is required" });
+      }
+      const updated = await storage.updateAttendance(req.params.id, { status });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating attendance record:", error);
+      res.status(500).json({ error: "Failed to update attendance record" });
+    }
+  });
+
   // ====== QR-Based Attendance Session Routes ======
   
   // Start a new QR attendance session (faculty only)
