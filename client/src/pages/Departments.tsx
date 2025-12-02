@@ -1,0 +1,658 @@
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { 
+  Building2, 
+  Plus, 
+  Users, 
+  BookOpen, 
+  GraduationCap, 
+  Loader2,
+  AlertCircle,
+  UserPlus,
+  Edit,
+  MoreHorizontal,
+  Search
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+interface Department {
+  id: string;
+  name: string;
+  code: string;
+  headId?: string | null;
+  description?: string | null;
+  createdAt: string;
+}
+
+interface User {
+  id: string;
+  name: string;
+  email: string;
+  roles: string[];
+  avatar?: string | null;
+  title?: string | null;
+  dept?: string | null;
+  reportsTo?: string | null;
+  isActive?: boolean;
+}
+
+async function fetchDepartments(): Promise<Department[]> {
+  const response = await fetch('/api/departments');
+  if (!response.ok) throw new Error('Failed to fetch departments');
+  return response.json();
+}
+
+async function fetchUsers(): Promise<User[]> {
+  const response = await fetch('/api/users');
+  if (!response.ok) throw new Error('Failed to fetch users');
+  return response.json();
+}
+
+async function createDepartment(data: { name: string; code: string; description?: string; headId?: string }): Promise<Department> {
+  const response = await fetch('/api/departments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw new Error('Failed to create department');
+  return response.json();
+}
+
+async function updateDepartment(id: string, data: Partial<Department>): Promise<Department> {
+  const response = await fetch(`/api/departments/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw new Error('Failed to update department');
+  return response.json();
+}
+
+async function createUser(data: Partial<User> & { password: string }): Promise<User> {
+  const response = await fetch('/api/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw new Error('Failed to create user');
+  return response.json();
+}
+
+async function updateUser(id: string, data: Partial<User>): Promise<User> {
+  const response = await fetch(`/api/users/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw new Error('Failed to update user');
+  return response.json();
+}
+
+export default function DepartmentsPage() {
+  const queryClient = useQueryClient();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showNewDeptDialog, setShowNewDeptDialog] = useState(false);
+  const [showAssignAdminDialog, setShowAssignAdminDialog] = useState(false);
+  const [selectedDept, setSelectedDept] = useState<Department | null>(null);
+  const [assignMode, setAssignMode] = useState<'existing' | 'new'>('existing');
+
+  // Form states
+  const [newDeptName, setNewDeptName] = useState('');
+  const [newDeptCode, setNewDeptCode] = useState('');
+  const [newDeptDescription, setNewDeptDescription] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState('');
+  
+  // New user form
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserTitle, setNewUserTitle] = useState('');
+  const [newUserRole, setNewUserRole] = useState('dept_admin');
+
+  const { data: departments = [], isLoading: deptsLoading } = useQuery({
+    queryKey: ['departments'],
+    queryFn: fetchDepartments,
+  });
+
+  const { data: users = [], isLoading: usersLoading } = useQuery({
+    queryKey: ['users'],
+    queryFn: fetchUsers,
+  });
+
+  const createDeptMutation = useMutation({
+    mutationFn: createDepartment,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['departments'] });
+      setShowNewDeptDialog(false);
+      resetDeptForm();
+    },
+  });
+
+  const updateDeptMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Department> }) => updateDepartment(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['departments'] });
+      setShowAssignAdminDialog(false);
+      resetAssignForm();
+    },
+  });
+
+  const createUserMutation = useMutation({
+    mutationFn: createUser,
+    onSuccess: (newUser) => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      if (selectedDept) {
+        updateDeptMutation.mutate({ 
+          id: selectedDept.id, 
+          data: { headId: newUser.id } 
+        });
+      }
+    },
+  });
+
+  const updateUserMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<User> }) => updateUser(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+  });
+
+  const resetDeptForm = () => {
+    setNewDeptName('');
+    setNewDeptCode('');
+    setNewDeptDescription('');
+  };
+
+  const resetAssignForm = () => {
+    setSelectedUserId('');
+    setNewUserName('');
+    setNewUserEmail('');
+    setNewUserTitle('');
+    setNewUserRole('dept_admin');
+    setAssignMode('existing');
+    setSelectedDept(null);
+  };
+
+  const handleCreateDepartment = () => {
+    if (!newDeptName || !newDeptCode) return;
+    createDeptMutation.mutate({
+      name: newDeptName,
+      code: newDeptCode.toUpperCase(),
+      description: newDeptDescription || undefined,
+    });
+  };
+
+  const handleAssignAdmin = () => {
+    if (!selectedDept) return;
+
+    if (assignMode === 'existing' && selectedUserId) {
+      // Assign existing user as dept admin
+      const user = users.find(u => u.id === selectedUserId);
+      if (user) {
+        // Add dept_admin role if not present
+        const newRoles = user.roles.includes('dept_admin') 
+          ? user.roles 
+          : [...user.roles, 'dept_admin'];
+        
+        updateUserMutation.mutate({
+          id: selectedUserId,
+          data: { 
+            roles: newRoles,
+            dept: selectedDept.name,
+          }
+        });
+        
+        updateDeptMutation.mutate({
+          id: selectedDept.id,
+          data: { headId: selectedUserId }
+        });
+      }
+    } else if (assignMode === 'new' && newUserName && newUserEmail) {
+      // Create new user as dept admin
+      createUserMutation.mutate({
+        name: newUserName,
+        email: newUserEmail,
+        password: 'password123', // Default password
+        roles: [newUserRole],
+        title: newUserTitle || 'Department Head',
+        dept: selectedDept.name,
+        isActive: true,
+      });
+    }
+  };
+
+  const getDeptStats = (dept: Department) => {
+    const deptUsers = users.filter(u => u.dept === dept.name);
+    const faculty = deptUsers.filter(u => u.roles.includes('faculty')).length;
+    const staff = deptUsers.filter(u => u.roles.includes('staff')).length;
+    const students = deptUsers.filter(u => u.roles.includes('student')).length;
+    return { faculty, staff, students, total: deptUsers.length };
+  };
+
+  const getDeptHead = (dept: Department) => {
+    if (!dept.headId) return null;
+    return users.find(u => u.id === dept.headId);
+  };
+
+  const eligibleUsers = users.filter(u => 
+    u.roles.includes('dept_admin') || 
+    u.roles.includes('faculty') || 
+    u.roles.includes('staff')
+  );
+
+  const filteredDepartments = departments.filter(d =>
+    d.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    d.code.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  if (deptsLoading || usersLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-heading font-bold text-foreground">Departments</h1>
+          <p className="text-muted-foreground">
+            Manage academic departments and assign administrators
+          </p>
+        </div>
+        <Dialog open={showNewDeptDialog} onOpenChange={setShowNewDeptDialog}>
+          <DialogTrigger asChild>
+            <Button className="gap-2" data-testid="add-department-btn">
+              <Plus className="w-4 h-4" /> Add Department
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Create New Department</DialogTitle>
+              <DialogDescription>
+                Add a new academic department to the system.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="dept-name">Department Name</Label>
+                <Input 
+                  id="dept-name"
+                  placeholder="e.g., Computer Science"
+                  value={newDeptName}
+                  onChange={(e) => setNewDeptName(e.target.value)}
+                  data-testid="input-dept-name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="dept-code">Department Code</Label>
+                <Input 
+                  id="dept-code"
+                  placeholder="e.g., CS"
+                  value={newDeptCode}
+                  onChange={(e) => setNewDeptCode(e.target.value.toUpperCase())}
+                  maxLength={10}
+                  data-testid="input-dept-code"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="dept-desc">Description (Optional)</Label>
+                <Textarea 
+                  id="dept-desc"
+                  placeholder="Brief description of the department..."
+                  value={newDeptDescription}
+                  onChange={(e) => setNewDeptDescription(e.target.value)}
+                  data-testid="input-dept-description"
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowNewDeptDialog(false)}>
+                Cancel
+              </Button>
+              <Button 
+                onClick={handleCreateDepartment}
+                disabled={!newDeptName || !newDeptCode || createDeptMutation.isPending}
+                data-testid="submit-department-btn"
+              >
+                {createDeptMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                Create Department
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Stats Overview */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Total Departments</p>
+                <p className="text-2xl font-bold">{departments.length}</p>
+              </div>
+              <Building2 className="w-8 h-8 text-primary/60" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Total Faculty</p>
+                <p className="text-2xl font-bold">
+                  {users.filter(u => u.roles.includes('faculty')).length}
+                </p>
+              </div>
+              <BookOpen className="w-8 h-8 text-amber-500/60" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Total Staff</p>
+                <p className="text-2xl font-bold">
+                  {users.filter(u => u.roles.includes('staff')).length}
+                </p>
+              </div>
+              <Users className="w-8 h-8 text-teal-500/60" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Total Students</p>
+                <p className="text-2xl font-bold">
+                  {users.filter(u => u.roles.includes('student')).length}
+                </p>
+              </div>
+              <GraduationCap className="w-8 h-8 text-green-500/60" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Search */}
+      <div className="relative max-w-md">
+        <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input 
+          placeholder="Search departments..." 
+          className="pl-9"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          data-testid="search-departments"
+        />
+      </div>
+
+      {/* Departments Grid */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {filteredDepartments.map(dept => {
+          const stats = getDeptStats(dept);
+          const head = getDeptHead(dept);
+
+          return (
+            <Card key={dept.id} className="hover:shadow-md transition-shadow" data-testid={`dept-card-${dept.id}`}>
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <Badge variant="outline" className="mb-2">{dept.code}</Badge>
+                    <CardTitle className="text-lg">{dept.name}</CardTitle>
+                    {dept.description && (
+                      <CardDescription className="mt-1 line-clamp-2">
+                        {dept.description}
+                      </CardDescription>
+                    )}
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-8 w-8">
+                        <MoreHorizontal className="w-4 h-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                      <DropdownMenuItem onClick={() => {
+                        setSelectedDept(dept);
+                        setShowAssignAdminDialog(true);
+                      }}>
+                        <UserPlus className="w-4 h-4 mr-2" />
+                        Assign Admin
+                      </DropdownMenuItem>
+                      <DropdownMenuItem>
+                        <Edit className="w-4 h-4 mr-2" />
+                        Edit Department
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {/* Department Head */}
+                <div className="mb-4 p-3 bg-muted/50 rounded-lg">
+                  <p className="text-xs text-muted-foreground mb-2">Department Head</p>
+                  {head ? (
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-xs font-bold">
+                        {head.avatar ? (
+                          <img src={head.avatar} alt={head.name} className="w-full h-full rounded-full object-cover" />
+                        ) : (
+                          head.name.charAt(0)
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">{head.name}</p>
+                        <p className="text-xs text-muted-foreground">{head.title}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      className="w-full gap-2"
+                      onClick={() => {
+                        setSelectedDept(dept);
+                        setShowAssignAdminDialog(true);
+                      }}
+                      data-testid={`assign-admin-${dept.id}`}
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      Assign Admin
+                    </Button>
+                  )}
+                </div>
+
+                {/* Stats */}
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="p-2 bg-amber-50 dark:bg-amber-950/20 rounded-lg">
+                    <p className="text-lg font-bold text-amber-600">{stats.faculty}</p>
+                    <p className="text-xs text-muted-foreground">Faculty</p>
+                  </div>
+                  <div className="p-2 bg-teal-50 dark:bg-teal-950/20 rounded-lg">
+                    <p className="text-lg font-bold text-teal-600">{stats.staff}</p>
+                    <p className="text-xs text-muted-foreground">Staff</p>
+                  </div>
+                  <div className="p-2 bg-green-50 dark:bg-green-950/20 rounded-lg">
+                    <p className="text-lg font-bold text-green-600">{stats.students}</p>
+                    <p className="text-xs text-muted-foreground">Students</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+
+        {filteredDepartments.length === 0 && (
+          <div className="col-span-full flex flex-col items-center justify-center py-12 text-center">
+            <Building2 className="w-12 h-12 text-muted-foreground/40 mb-4" />
+            <h3 className="font-semibold text-lg mb-1">No Departments Found</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              {searchQuery ? "Try adjusting your search" : "Get started by adding your first department"}
+            </p>
+            {!searchQuery && (
+              <Button onClick={() => setShowNewDeptDialog(true)} className="gap-2">
+                <Plus className="w-4 h-4" /> Add Department
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Assign Admin Dialog */}
+      <Dialog open={showAssignAdminDialog} onOpenChange={(open) => {
+        setShowAssignAdminDialog(open);
+        if (!open) resetAssignForm();
+      }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Assign Department Admin</DialogTitle>
+            <DialogDescription>
+              Assign an administrator for {selectedDept?.name}
+            </DialogDescription>
+          </DialogHeader>
+
+          <Tabs value={assignMode} onValueChange={(v) => setAssignMode(v as 'existing' | 'new')}>
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="existing">Existing User</TabsTrigger>
+              <TabsTrigger value="new">Create New User</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="existing" className="space-y-4 pt-4">
+              <div className="space-y-2">
+                <Label>Select User</Label>
+                <Select value={selectedUserId} onValueChange={setSelectedUserId}>
+                  <SelectTrigger data-testid="select-existing-user">
+                    <SelectValue placeholder="Choose a user..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {eligibleUsers.map(user => (
+                      <SelectItem key={user.id} value={user.id}>
+                        <div className="flex items-center gap-2">
+                          <span>{user.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            ({user.roles.join(', ')})
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Only users with Dept Admin, Faculty, or Staff roles are shown. 
+                  The dept_admin role will be added if not present.
+                </p>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="new" className="space-y-4 pt-4">
+              <div className="space-y-2">
+                <Label htmlFor="new-user-name">Full Name</Label>
+                <Input 
+                  id="new-user-name"
+                  placeholder="e.g., Dr. John Smith"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  data-testid="input-new-user-name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-user-email">Email Address</Label>
+                <Input 
+                  id="new-user-email"
+                  type="email"
+                  placeholder="e.g., john.smith@campus.one"
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  data-testid="input-new-user-email"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="new-user-title">Title</Label>
+                <Input 
+                  id="new-user-title"
+                  placeholder="e.g., Department Head"
+                  value={newUserTitle}
+                  onChange={(e) => setNewUserTitle(e.target.value)}
+                  data-testid="input-new-user-title"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Role</Label>
+                <Select value={newUserRole} onValueChange={setNewUserRole}>
+                  <SelectTrigger data-testid="select-new-user-role">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="dept_admin">Dept Admin</SelectItem>
+                    <SelectItem value="faculty">Faculty</SelectItem>
+                    <SelectItem value="staff">Staff</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                A default password will be set. The user should change it on first login.
+              </p>
+            </TabsContent>
+          </Tabs>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAssignAdminDialog(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleAssignAdmin}
+              disabled={
+                (assignMode === 'existing' && !selectedUserId) ||
+                (assignMode === 'new' && (!newUserName || !newUserEmail)) ||
+                updateDeptMutation.isPending ||
+                createUserMutation.isPending
+              }
+              data-testid="submit-assign-admin"
+            >
+              {(updateDeptMutation.isPending || createUserMutation.isPending) && (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              )}
+              Assign Admin
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

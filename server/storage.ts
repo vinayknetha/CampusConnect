@@ -45,6 +45,7 @@ export interface IStorage {
   getDepartment(id: string): Promise<Department | undefined>;
   getAllDepartments(): Promise<Department[]>;
   createDepartment(dept: InsertDepartment): Promise<Department>;
+  updateDepartment(id: string, updates: Partial<InsertDepartment>): Promise<Department | undefined>;
   
   // Courses
   getCourse(id: string): Promise<Course | undefined>;
@@ -139,6 +140,15 @@ export class DbStorage implements IStorage {
 
   async createDepartment(dept: InsertDepartment): Promise<Department> {
     const result = await db.insert(schema.departments).values(dept).returning();
+    return result[0];
+  }
+
+  async updateDepartment(id: string, updates: Partial<InsertDepartment>): Promise<Department | undefined> {
+    const result = await db
+      .update(schema.departments)
+      .set(updates)
+      .where(eq(schema.departments.id, id))
+      .returning();
     return result[0];
   }
 
