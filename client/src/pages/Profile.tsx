@@ -11,9 +11,20 @@ import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { 
   User, GraduationCap, Briefcase, Building2, Phone, Mail, MapPin,
-  Calendar, BookOpen, Award, Clock, Edit2, Save, X, Shield, Users
+  Calendar, BookOpen, Award, Clock, Edit2, Save, X, Shield, Users, Camera, AlertCircle, Heart
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 interface StudentProfile {
   id: string;
@@ -207,20 +218,83 @@ export default function Profile() {
         <Card className="lg:col-span-1">
           <CardContent className="pt-6">
             <div className="flex flex-col items-center text-center">
-              {currentUser.avatar ? (
-                <img 
-                  src={currentUser.avatar} 
-                  alt={currentUser.name} 
-                  className="w-32 h-32 rounded-full object-cover border-4 border-primary/20"
-                />
-              ) : (
-                <div className="w-32 h-32 rounded-full bg-primary/10 flex items-center justify-center border-4 border-primary/20">
-                  <span className="text-4xl font-bold text-primary">
-                    {currentUser.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
-                  </span>
-                </div>
-              )}
+              <div className="relative">
+                {currentUser.avatar ? (
+                  <img 
+                    src={currentUser.avatar} 
+                    alt={currentUser.name} 
+                    className="w-32 h-32 rounded-full object-cover border-4 border-primary/20"
+                  />
+                ) : (
+                  <div className="w-32 h-32 rounded-full bg-primary/10 flex items-center justify-center border-4 border-primary/20">
+                    <span className="text-4xl font-bold text-primary">
+                      {currentUser.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                    </span>
+                  </div>
+                )}
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button 
+                      size="icon" 
+                      variant="secondary" 
+                      className="absolute bottom-0 right-0 rounded-full w-10 h-10 shadow-lg border-2 border-background"
+                      data-testid="button-edit-photo"
+                    >
+                      <Camera className="w-4 h-4" />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle className="flex items-center gap-2">
+                        <AlertCircle className="w-5 h-5 text-amber-500" />
+                        Photo Update Requires Approval
+                      </AlertDialogTitle>
+                      <AlertDialogDescription className="text-left space-y-3">
+                        <p>
+                          To update your profile photo, you need to submit a request to your Department Administrator for approval.
+                        </p>
+                        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
+                          <p className="text-sm text-amber-800 dark:text-amber-300">
+                            <strong>Why is approval needed?</strong><br />
+                            Profile photos are used for official identification purposes, including attendance verification and ID cards. All photo changes must be verified by your department administration.
+                          </p>
+                        </div>
+                        <p className="text-sm">
+                          Please contact your Department Admin or visit the administration office to submit a photo update request.
+                        </p>
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Close</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => toast({ 
+                        title: 'Request Information', 
+                        description: 'Please contact your Department Administrator to request a photo update.' 
+                      })}>
+                        Understood
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+              
               <h2 className="mt-4 text-2xl font-bold">{currentUser.name}</h2>
+              
+              {isStudent && studentProfile?.rollNumber && (
+                <p className="text-lg font-mono font-semibold text-primary mt-1" data-testid="text-roll-number">
+                  {studentProfile.rollNumber}
+                </p>
+              )}
+              {(isFaculty || isDeptAdmin) && facultyProfile?.employeeId && (
+                <p className="text-lg font-mono font-semibold text-primary mt-1" data-testid="text-employee-id">
+                  {facultyProfile.employeeId}
+                </p>
+              )}
+              {isStaff && staffProfile?.employeeId && (
+                <p className="text-lg font-mono font-semibold text-primary mt-1" data-testid="text-employee-id">
+                  {staffProfile.employeeId}
+                </p>
+              )}
+              
               <p className="text-muted-foreground">{currentUser.title || 'No title'}</p>
               
               <div className="flex flex-wrap justify-center gap-2 mt-4">
@@ -240,25 +314,59 @@ export default function Profile() {
                 <div className="flex items-center gap-3">
                   <Mail className="w-5 h-5 text-muted-foreground" />
                   <div>
-                    <p className="text-sm text-muted-foreground">Email</p>
+                    <p className="text-sm text-muted-foreground">University Email</p>
                     <p className="font-medium">{currentUser.email}</p>
                   </div>
                 </div>
-                {currentUser.phone && (
-                  <div className="flex items-center gap-3">
-                    <Phone className="w-5 h-5 text-muted-foreground" />
-                    <div>
-                      <p className="text-sm text-muted-foreground">Phone</p>
-                      <p className="font-medium">{currentUser.phone}</p>
-                    </div>
+                
+                <div className="flex items-center gap-3">
+                  <Phone className="w-5 h-5 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Phone Number</p>
+                    <p className="font-medium">{currentUser.phone || 'Not set'}</p>
                   </div>
-                )}
-                {currentUser.dept && (
+                </div>
+                
+                <div className="flex items-center gap-3">
+                  <Building2 className="w-5 h-5 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Department</p>
+                    <p className="font-medium">{currentUser.dept || 'Not assigned'}</p>
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div className="flex items-center gap-3">
+                  <MapPin className="w-5 h-5 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Address</p>
+                    <p className="font-medium text-sm">
+                      {isStudent && studentProfile?.address ? studentProfile.address : 
+                       (isFaculty || isDeptAdmin) && facultyProfile?.address ? facultyProfile.address :
+                       isStaff && staffProfile?.address ? staffProfile.address : 'Not set'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <Heart className="w-5 h-5 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Emergency Contact</p>
+                    <p className="font-medium">
+                      {isStudent && studentProfile?.guardianPhone ? studentProfile.guardianPhone :
+                       (isFaculty || isDeptAdmin) && facultyProfile?.emergencyContact ? facultyProfile.emergencyContact :
+                       isStaff && staffProfile?.emergencyContact ? staffProfile.emergencyContact : 'Not set'}
+                    </p>
+                  </div>
+                </div>
+
+                {isStudent && studentProfile?.guardianEmail && (
                   <div className="flex items-center gap-3">
-                    <Building2 className="w-5 h-5 text-muted-foreground" />
+                    <Mail className="w-5 h-5 text-muted-foreground" />
                     <div>
-                      <p className="text-sm text-muted-foreground">Department</p>
-                      <p className="font-medium">{currentUser.dept}</p>
+                      <p className="text-sm text-muted-foreground">Guardian Email</p>
+                      <p className="font-medium text-sm">{studentProfile.guardianEmail}</p>
                     </div>
                   </div>
                 )}

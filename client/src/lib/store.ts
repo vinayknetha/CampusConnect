@@ -47,6 +47,9 @@ type User = {
   email: string;
   avatar: string;
   dept?: string;
+  title?: string;
+  phone?: string;
+  reportsTo?: string;
 };
 
 interface AppState {
