@@ -1,22 +1,22 @@
 import { create } from 'zustand';
 
-// Mock Data
+// User data synced with database IDs
 export const USERS = [
   // Super Admin
-  { id: 'u1', name: 'Dr. Sarah Conner', roles: ['super_admin'], email: 'sarah@campus.one', avatar: 'https://i.pravatar.cc/150?u=1', title: 'Dean of Technology' },
+  { id: '85f73074-b5e0-49c0-b2a2-b853cee7e4c9', name: 'Dr. Sarah Conner', roles: ['super_admin'], email: 'sarah@campus.one', avatar: 'https://i.pravatar.cc/150?u=1', title: 'Dean of Technology' },
   
   // Computer Science Dept
-  { id: 'u3', name: 'Alice Johnson', roles: ['dept_admin', 'faculty'], dept: 'Computer Science', email: 'alice@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=3', reportsTo: 'u1', title: 'Head of CS' },
-  { id: 'u10', name: 'Jennifer Martinez', roles: ['staff'], dept: 'Computer Science', email: 'jennifer@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=30', reportsTo: 'u3', title: 'Department Coordinator' },
-  { id: 'u6', name: 'Prof. Alan Turing', roles: ['faculty'], dept: 'Computer Science', email: 'alan@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=6', reportsTo: 'u3', title: 'Senior Professor' },
-  { id: 'u7', name: 'Dr. Grace Hopper', roles: ['faculty'], dept: 'Computer Science', email: 'grace@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=7', reportsTo: 'u3', title: 'Associate Professor' },
-  { id: 'u5', name: 'Emily Blunt', roles: ['student', 'faculty'], dept: 'Computer Science', email: 'emily@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=5', reportsTo: 'u6', title: 'PhD Student' },
-  { id: 'u8', name: 'David Lightman', roles: ['student'], dept: 'Computer Science', email: 'david@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=8', reportsTo: 'u6', title: 'Undergrad' },
+  { id: '71751dc7-1d31-4d71-80c9-d8b0b9ff4059', name: 'Alice Johnson', roles: ['dept_admin', 'faculty'], dept: 'Computer Science', email: 'alice@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=3', reportsTo: '85f73074-b5e0-49c0-b2a2-b853cee7e4c9', title: 'Head of CS' },
+  { id: '282b88f3-0339-4e70-8774-8c02a92affe8', name: 'Jennifer Martinez', roles: ['staff'], dept: 'Computer Science', email: 'jennifer@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=30', reportsTo: '71751dc7-1d31-4d71-80c9-d8b0b9ff4059', title: 'Department Coordinator' },
+  { id: '97cbcda5-5267-4db0-9bb2-ec28df5d1bc9', name: 'Prof. Alan Turing', roles: ['faculty'], dept: 'Computer Science', email: 'alan@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=6', reportsTo: '71751dc7-1d31-4d71-80c9-d8b0b9ff4059', title: 'Senior Professor' },
+  { id: 'bf4b781b-d55e-4c27-9d20-a1f2f3fa9445', name: 'Dr. Grace Hopper', roles: ['faculty'], dept: 'Computer Science', email: 'grace@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=7', reportsTo: '71751dc7-1d31-4d71-80c9-d8b0b9ff4059', title: 'Associate Professor' },
+  { id: 'c4d6312b-d5d5-4e45-b1fd-351aed274edb', name: 'Emily Blunt', roles: ['student'], dept: 'Computer Science', email: 'emily@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=5', reportsTo: '97cbcda5-5267-4db0-9bb2-ec28df5d1bc9', title: 'PhD Student' },
+  { id: '066fb342-442e-4390-a91c-45af9729591e', name: 'David Lightman', roles: ['student'], dept: 'Computer Science', email: 'david@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=8', reportsTo: '97cbcda5-5267-4db0-9bb2-ec28df5d1bc9', title: 'Undergrad' },
 
   // History Dept
-  { id: 'u9', name: 'Dr. Henry Jones', roles: ['dept_admin'], dept: 'History', email: 'henry@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=9', reportsTo: 'u1', title: 'Head of History' },
-  { id: 'u11', name: 'Patricia Williams', roles: ['staff'], dept: 'History', email: 'patricia@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=32', reportsTo: 'u9', title: 'Archives Manager' },
-  { id: 'u4', name: 'Dr. Robert Langdon', roles: ['faculty'], dept: 'History', email: 'robert@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=4', reportsTo: 'u9', title: 'Professor of Symbology' },
+  { id: '88d91af2-b0a4-4ea6-8b15-8c0611fad4e6', name: 'Dr. Henry Jones', roles: ['dept_admin'], dept: 'History', email: 'henry@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=9', reportsTo: '85f73074-b5e0-49c0-b2a2-b853cee7e4c9', title: 'Head of History' },
+  { id: 'f88acdae-475e-4dcd-ad0d-601ba0d036ea', name: 'Patricia Williams', roles: ['staff'], dept: 'History', email: 'patricia@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=32', reportsTo: '88d91af2-b0a4-4ea6-8b15-8c0611fad4e6', title: 'Archives Manager' },
+  { id: '9c871790-6cf8-4dd2-8dbc-7b5a5b8d3c91', name: 'Dr. Robert Langdon', roles: ['faculty'], dept: 'History', email: 'robert@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=4', reportsTo: '88d91af2-b0a4-4ea6-8b15-8c0611fad4e6', title: 'Professor of Symbology' },
 ];
 
 export const COURSES = [
