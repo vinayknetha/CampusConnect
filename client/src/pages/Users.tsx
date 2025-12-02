@@ -248,25 +248,29 @@ export default function UsersPage() {
       return users.filter(u => u.reportsTo === facultyId && u.roles.includes('student'));
     };
 
-    // For Dept Admin view - get only their direct reports
+    // For Dept Admin view - get all staff, faculty, and students in the same department
     const getMyTeam = () => {
-      if (!currentUser?.id) return { staff: [], faculty: [], allStudents: [] };
-      const myDirectReports = users.filter(u => u.reportsTo === currentUser.id);
-      const staff = myDirectReports.filter(u => u.roles.includes('staff'));
-      const faculty = myDirectReports.filter(u => u.roles.includes('faculty') && !u.roles.includes('staff'));
+      if (!currentUser?.id || !currentUser?.dept) return { staff: [], faculty: [], allStudents: [] };
       
-      // Get all students under all faculty in my team
-      const allStudents: User[] = [];
-      faculty.forEach(f => {
-        const students = users.filter(u => u.reportsTo === f.id && u.roles.includes('student'));
-        allStudents.push(...students);
-      });
+      // Get all users in the same department (excluding the current user)
+      const departmentUsers = users.filter(u => 
+        u.id !== currentUser.id && 
+        u.dept === currentUser.dept
+      );
+      
+      const staff = departmentUsers.filter(u => 
+        u.roles.includes('staff') && !u.roles.includes('faculty') && !u.roles.includes('dept_admin')
+      );
+      const faculty = departmentUsers.filter(u => 
+        u.roles.includes('faculty') && !u.roles.includes('dept_admin')
+      );
+      const allStudents = departmentUsers.filter(u => u.roles.includes('student'));
       
       return { staff, faculty, allStudents };
     };
 
     return { superAdmins, deptAdmins, getDeptAdminChildren, getFacultyStudents, getMyTeam };
-  }, [users, currentUser?.id]);
+  }, [users, currentUser?.id, currentUser?.dept]);
 
   const filteredUsers = useMemo(() => {
     if (!searchQuery && !roleFilter) return users;
