@@ -1,17 +1,94 @@
+import { useState } from 'react';
 import { useStore, COURSES, RECENT_ATTENDANCE, ALERTS } from '@/lib/store';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line 
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell 
 } from 'recharts';
-import { Users, GraduationCap, CalendarCheck, AlertTriangle, MapPin, Clock } from 'lucide-react';
+import { 
+  Users, GraduationCap, CalendarCheck, AlertTriangle, MapPin, Clock, 
+  TrendingUp, TrendingDown, Building2, BookOpen, Calendar, ChevronRight,
+  FileText, Download
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-const data = [
+const currentYear = new Date().getFullYear();
+
+const weeklyData = [
   { name: 'Mon', attendance: 92 },
   { name: 'Tue', attendance: 88 },
   { name: 'Wed', attendance: 95 },
   { name: 'Thu', attendance: 85 },
   { name: 'Fri', attendance: 78 },
+];
+
+const monthlyData = [
+  { month: 'Jan', attendance: 91, students: 2750 },
+  { month: 'Feb', attendance: 89, students: 2780 },
+  { month: 'Mar', attendance: 93, students: 2800 },
+  { month: 'Apr', attendance: 90, students: 2820 },
+  { month: 'May', attendance: 88, students: 2830 },
+  { month: 'Jun', attendance: 85, students: 2750 },
+  { month: 'Jul', attendance: 0, students: 0 },
+  { month: 'Aug', attendance: 87, students: 2850 },
+  { month: 'Sep', attendance: 92, students: 2900 },
+  { month: 'Oct', attendance: 94, students: 2920 },
+  { month: 'Nov', attendance: 91, students: 2910 },
+  { month: 'Dec', attendance: 89, students: 2850 },
+];
+
+const departmentData = [
+  { name: 'Computer Science', students: 850, attendance: 94, color: '#6366f1' },
+  { name: 'History', students: 420, attendance: 89, color: '#f59e0b' },
+  { name: 'Mathematics', students: 380, attendance: 92, color: '#10b981' },
+  { name: 'Physics', students: 320, attendance: 91, color: '#ef4444' },
+  { name: 'Engineering', students: 480, attendance: 93, color: '#8b5cf6' },
+  { name: 'Business', students: 400, attendance: 87, color: '#06b6d4' },
+];
+
+const yearlyReports = [
+  { 
+    year: currentYear, 
+    totalStudents: 2850, 
+    avgAttendance: 91.5, 
+    totalCourses: 124,
+    departments: 6,
+    facultyCount: 45,
+    graduationRate: 94.2,
+    status: 'current'
+  },
+  { 
+    year: currentYear - 1, 
+    totalStudents: 2680, 
+    avgAttendance: 89.2, 
+    totalCourses: 118,
+    departments: 6,
+    facultyCount: 42,
+    graduationRate: 92.8,
+    status: 'completed'
+  },
+  { 
+    year: currentYear - 2, 
+    totalStudents: 2520, 
+    avgAttendance: 87.5, 
+    totalCourses: 112,
+    departments: 5,
+    facultyCount: 38,
+    graduationRate: 91.5,
+    status: 'completed'
+  },
+  { 
+    year: currentYear - 3, 
+    totalStudents: 2350, 
+    avgAttendance: 86.1, 
+    totalCourses: 105,
+    departments: 5,
+    facultyCount: 35,
+    graduationRate: 89.7,
+    status: 'completed'
+  },
 ];
 
 const studentAttendanceData = [
@@ -23,8 +100,19 @@ const studentAttendanceData = [
 
 export default function Dashboard() {
   const { currentUser, currentRole } = useStore();
+  const [selectedYear, setSelectedYear] = useState(currentYear);
+  const isSuperAdmin = currentRole === 'super_admin';
   const isFaculty = currentRole === 'faculty';
   const isStudent = currentRole === 'student';
+
+  const currentReport = yearlyReports.find(r => r.year === selectedYear) || yearlyReports[0];
+  const previousReport = yearlyReports.find(r => r.year === selectedYear - 1);
+
+  const getGrowth = (current: number, previous?: number) => {
+    if (!previous) return null;
+    const growth = ((current - previous) / previous * 100).toFixed(1);
+    return parseFloat(growth);
+  };
 
   if (isStudent) {
     return (
@@ -127,6 +215,277 @@ export default function Dashboard() {
     );
   }
 
+  if (isSuperAdmin) {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-500">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-heading font-bold text-foreground">Dashboard</h1>
+            <p className="text-muted-foreground">
+              Welcome back, {currentUser?.name}. Here's your institutional overview.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="destructive" className="shadow-lg shadow-destructive/20">
+              <AlertTriangle className="mr-2 h-4 w-4" />
+              Broadcast Emergency
+            </Button>
+            <Button variant="outline">
+              <Download className="mr-2 h-4 w-4" />
+              Export Report
+            </Button>
+          </div>
+        </div>
+
+        {/* Current Year Header */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Calendar className="w-6 h-6 text-primary" />
+            <div>
+              <h2 className="text-2xl font-bold">{currentYear} Academic Year</h2>
+              <p className="text-sm text-muted-foreground">Current year report and statistics</p>
+            </div>
+          </div>
+          <Badge variant="default" className="text-sm px-3 py-1">
+            Current Year
+          </Badge>
+        </div>
+
+        {/* Current Year Stats */}
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-primary">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Total Students</CardTitle>
+              <Users className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{currentReport.totalStudents.toLocaleString()}</div>
+              {previousReport && (
+                <div className="flex items-center gap-1 text-xs">
+                  {getGrowth(currentReport.totalStudents, previousReport.totalStudents)! > 0 ? (
+                    <TrendingUp className="w-3 h-3 text-green-600" />
+                  ) : (
+                    <TrendingDown className="w-3 h-3 text-red-600" />
+                  )}
+                  <span className={getGrowth(currentReport.totalStudents, previousReport.totalStudents)! > 0 ? 'text-green-600' : 'text-red-600'}>
+                    {getGrowth(currentReport.totalStudents, previousReport.totalStudents)}% from last year
+                  </span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-green-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Avg. Attendance</CardTitle>
+              <CalendarCheck className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{currentReport.avgAttendance}%</div>
+              {previousReport && (
+                <div className="flex items-center gap-1 text-xs">
+                  {getGrowth(currentReport.avgAttendance, previousReport.avgAttendance)! > 0 ? (
+                    <TrendingUp className="w-3 h-3 text-green-600" />
+                  ) : (
+                    <TrendingDown className="w-3 h-3 text-red-600" />
+                  )}
+                  <span className={getGrowth(currentReport.avgAttendance, previousReport.avgAttendance)! > 0 ? 'text-green-600' : 'text-red-600'}>
+                    {getGrowth(currentReport.avgAttendance, previousReport.avgAttendance)}% from last year
+                  </span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-amber-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Active Courses</CardTitle>
+              <BookOpen className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{currentReport.totalCourses}</div>
+              <p className="text-xs text-muted-foreground">{currentReport.facultyCount} faculty members</p>
+            </CardContent>
+          </Card>
+          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-purple-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Graduation Rate</CardTitle>
+              <GraduationCap className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{currentReport.graduationRate}%</div>
+              {previousReport && (
+                <div className="flex items-center gap-1 text-xs">
+                  {getGrowth(currentReport.graduationRate, previousReport.graduationRate)! > 0 ? (
+                    <TrendingUp className="w-3 h-3 text-green-600" />
+                  ) : (
+                    <TrendingDown className="w-3 h-3 text-red-600" />
+                  )}
+                  <span className={getGrowth(currentReport.graduationRate, previousReport.graduationRate)! > 0 ? 'text-green-600' : 'text-red-600'}>
+                    {getGrowth(currentReport.graduationRate, previousReport.graduationRate)}% from last year
+                  </span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Current Year Charts */}
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
+          <Card className="col-span-4">
+            <CardHeader>
+              <CardTitle>{currentYear} Monthly Attendance Trends</CardTitle>
+              <CardDescription>Average attendance rate by month</CardDescription>
+            </CardHeader>
+            <CardContent className="pl-2">
+              <ResponsiveContainer width="100%" height={300}>
+                <LineChart data={monthlyData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                  <XAxis 
+                    dataKey="month" 
+                    stroke="hsl(var(--muted-foreground))" 
+                    fontSize={12} 
+                    tickLine={false} 
+                    axisLine={false} 
+                  />
+                  <YAxis 
+                    stroke="hsl(var(--muted-foreground))" 
+                    fontSize={12} 
+                    tickLine={false} 
+                    axisLine={false} 
+                    tickFormatter={(value) => `${value}%`}
+                    domain={[0, 100]}
+                  />
+                  <Tooltip 
+                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="attendance" 
+                    stroke="hsl(var(--primary))" 
+                    strokeWidth={2}
+                    dot={{ fill: 'hsl(var(--primary))' }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          <Card className="col-span-3">
+            <CardHeader>
+              <CardTitle>Department Performance</CardTitle>
+              <CardDescription>Students and attendance by department</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {departmentData.slice(0, 5).map((dept, i) => (
+                  <div key={dept.name} className="flex items-center gap-4">
+                    <div 
+                      className="w-3 h-3 rounded-full shrink-0" 
+                      style={{ backgroundColor: dept.color }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-sm font-medium truncate">{dept.name}</span>
+                        <span className="text-sm text-muted-foreground">{dept.attendance}%</span>
+                      </div>
+                      <div className="h-2 bg-muted rounded-full overflow-hidden">
+                        <div 
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ 
+                            width: `${dept.attendance}%`,
+                            backgroundColor: dept.color 
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Alerts Section */}
+        {ALERTS.length > 0 && (
+          <Card className="border-destructive/50 bg-destructive/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-destructive flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5" />
+                Active Alerts
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-3">
+                {ALERTS.map((alert) => (
+                  <div key={alert.id} className="flex items-center gap-3 p-3 bg-background rounded-lg border border-destructive/20">
+                    <div className="w-2 h-8 bg-destructive rounded-full" />
+                    <div>
+                      <p className="font-medium text-destructive">{alert.type} Alert</p>
+                      <p className="text-xs text-muted-foreground">{alert.location} • {alert.time}</p>
+                    </div>
+                    <Badge variant="destructive" className="ml-2">{alert.status}</Badge>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Past Years Reports */}
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <FileText className="w-5 h-5 text-muted-foreground" />
+            <h3 className="text-lg font-semibold">Past Year Reports</h3>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            {yearlyReports.filter(r => r.year !== currentYear).map((report) => (
+              <Card 
+                key={report.year} 
+                className={cn(
+                  "cursor-pointer hover:shadow-md transition-all",
+                  selectedYear === report.year && "ring-2 ring-primary"
+                )}
+                onClick={() => setSelectedYear(report.year)}
+                data-testid={`year-report-${report.year}`}
+              >
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-lg">{report.year}</CardTitle>
+                    <Badge variant="secondary">Completed</Badge>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <p className="text-muted-foreground">Students</p>
+                      <p className="font-bold">{report.totalStudents.toLocaleString()}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Attendance</p>
+                      <p className="font-bold">{report.avgAttendance}%</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Courses</p>
+                      <p className="font-bold">{report.totalCourses}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Grad Rate</p>
+                      <p className="font-bold">{report.graduationRate}%</p>
+                    </div>
+                  </div>
+                  <Button variant="ghost" size="sm" className="w-full mt-3 gap-2">
+                    View Full Report <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Faculty / Dept Admin Dashboard
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -137,12 +496,6 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex gap-2">
-          {currentRole === 'super_admin' && (
-            <Button variant="destructive" className="shadow-lg shadow-destructive/20">
-              <AlertTriangle className="mr-2 h-4 w-4" />
-              Broadcast Emergency
-            </Button>
-          )}
           <Button>View Reports</Button>
         </div>
       </div>
@@ -199,7 +552,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent className="pl-2">
             <ResponsiveContainer width="100%" height={350}>
-              <BarChart data={data}>
+              <BarChart data={weeklyData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                 <XAxis 
                   dataKey="name" 
