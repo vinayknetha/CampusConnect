@@ -1178,16 +1178,43 @@ export default function Attendance() {
                     <div 
                       key={course.id}
                       className={cn(
-                        "p-5 rounded-xl border-2 transition-all",
+                        "p-5 rounded-xl border-2 transition-all relative",
                         isMarked 
                           ? "bg-green-50 dark:bg-green-900/20 border-green-300 dark:border-green-800"
-                          : isActive
-                            ? "bg-primary/5 border-primary/30 shadow-sm"
-                            : "bg-muted/50 border-muted-foreground/20"
+                          : status === 'absent'
+                            ? "bg-orange-50 dark:bg-orange-900/20 border-orange-300 dark:border-orange-800"
+                            : isActive
+                              ? "bg-primary/5 border-primary/30 shadow-sm"
+                              : "bg-muted/50 border-muted-foreground/20"
                       )}
                       data-testid={`class-card-${course.id}`}
                     >
-                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      {/* Status Badge - Top Right Corner */}
+                      <div className="absolute top-3 right-3">
+                        {isMarked ? (
+                          <Badge className="bg-green-600 text-white px-3 py-1.5 text-xs">
+                            <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                            Present
+                          </Badge>
+                        ) : status === 'absent' ? (
+                          <Badge className="bg-orange-500 text-white px-3 py-1.5 text-xs">
+                            <XCircle className="w-3.5 h-3.5 mr-1.5" />
+                            Not Attending
+                          </Badge>
+                        ) : isActive ? (
+                          <Badge className="bg-primary text-white px-3 py-1.5 text-xs animate-pulse">
+                            <div className="w-2 h-2 bg-white rounded-full mr-1.5" />
+                            Live
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="px-3 py-1.5 text-xs text-muted-foreground">
+                            <Clock className="w-3.5 h-3.5 mr-1.5" />
+                            Not Started
+                          </Badge>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-4 pr-28">
                         <div className="flex-1">
                           <div className="flex items-center gap-3 mb-3">
                             <span className="text-lg font-bold text-primary">{course.code}</span>
@@ -1234,16 +1261,12 @@ export default function Attendance() {
                           </div>
                         </div>
                         
-                        <div className="flex items-center gap-3">
-                          {isMarked ? (
-                            <Badge className="bg-green-600 text-white px-4 py-2 text-sm">
-                              <CheckCircle2 className="w-4 h-4 mr-2" />
-                              Present
-                            </Badge>
-                          ) : isActive ? (
+                        {/* Action Buttons */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {isActive && !isMarked && status !== 'absent' && (
                             <Button
-                              size="lg"
-                              className="gap-2 h-12 px-6 bg-primary hover:bg-primary/90"
+                              size="default"
+                              className="gap-2 bg-primary hover:bg-primary/90"
                               onClick={() => {
                                 setScanResult(null);
                                 setScannerActive(true);
@@ -1253,28 +1276,86 @@ export default function Attendance() {
                             >
                               {scanLoading ? (
                                 <>
-                                  <RefreshCw className="w-5 h-5 animate-spin" />
+                                  <RefreshCw className="w-4 h-4 animate-spin" />
                                   Processing...
                                 </>
                               ) : (
                                 <>
-                                  <QrCode className="w-5 h-5" />
+                                  <QrCode className="w-4 h-4" />
                                   Scan to Mark
                                 </>
                               )}
                             </Button>
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              <Badge variant="outline" className="px-4 py-2 text-sm text-muted-foreground">
-                                <Clock className="w-4 h-4 mr-2" />
-                                Not Started
-                              </Badge>
-                            </div>
+                          )}
+                          
+                          {!isMarked && status !== 'absent' && (
+                            <Button
+                              size="default"
+                              variant="outline"
+                              className="gap-2 text-orange-600 border-orange-300 hover:bg-orange-50 dark:hover:bg-orange-900/20"
+                              onClick={async () => {
+                                try {
+                                  const res = await fetch('/api/attendance', {
+                                    method: 'POST',
+                                    headers: { 
+                                      'Content-Type': 'application/json',
+                                      'x-user-id': currentUser?.id || ''
+                                    },
+                                    body: JSON.stringify({
+                                      courseId: course.id,
+                                      studentId: currentUser?.id,
+                                      status: 'absent',
+                                      method: 'manual',
+                                      notes: 'Student marked as not attending'
+                                    })
+                                  });
+                                  if (res.ok) {
+                                    queryClient.invalidateQueries({ queryKey: ['student-attendance-today'] });
+                                    setScanResult({ success: true, message: `Marked as not attending for ${course.name}` });
+                                  }
+                                } catch (error) {
+                                  console.error('Error marking not attending:', error);
+                                }
+                              }}
+                              data-testid={`button-not-attending-${course.id}`}
+                            >
+                              <XCircle className="w-4 h-4" />
+                              Not Able to Attend
+                            </Button>
+                          )}
+                          
+                          {status === 'absent' && (
+                            <Button
+                              size="default"
+                              variant="outline"
+                              className="gap-2"
+                              onClick={async () => {
+                                const record = studentTodayAttendance.find(r => r.courseId === course.id);
+                                if (record) {
+                                  try {
+                                    const res = await fetch(`/api/attendance/${record.id}`, {
+                                      method: 'DELETE',
+                                      headers: { 'x-user-id': currentUser?.id || '' }
+                                    });
+                                    if (res.ok) {
+                                      queryClient.invalidateQueries({ queryKey: ['student-attendance-today'] });
+                                      setScanResult({ success: true, message: `Changed mind - you can now mark attendance for ${course.name}` });
+                                    }
+                                  } catch (error) {
+                                    console.error('Error undoing not attending:', error);
+                                  }
+                                }
+                              }}
+                              data-testid={`button-undo-not-attending-${course.id}`}
+                            >
+                              <RefreshCw className="w-4 h-4" />
+                              Changed My Mind
+                            </Button>
                           )}
                         </div>
                       </div>
                       
-                      {isActive && !isMarked && (
+                      {isActive && !isMarked && status !== 'absent' && (
                         <div className="mt-3 pt-3 border-t border-primary/20">
                           <p className="text-sm text-primary font-medium flex items-center gap-2">
                             <div className="w-2 h-2 bg-primary rounded-full animate-pulse" />
