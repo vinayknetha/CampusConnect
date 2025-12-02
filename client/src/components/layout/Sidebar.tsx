@@ -20,7 +20,7 @@ export function Sidebar() {
   const role = currentUser?.role;
 
   const links = [
-    { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['super_admin', 'org_admin', 'dept_admin', 'faculty'] },
+    { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['super_admin', 'org_admin', 'dept_admin', 'faculty', 'student'] },
     { href: '/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['faculty', 'dept_admin'] },
     { href: '/courses', label: 'Courses', icon: BookOpen, roles: ['dept_admin', 'faculty', 'student'] },
     { href: '/departments', label: 'Departments', icon: Building2, roles: ['super_admin', 'org_admin'] },

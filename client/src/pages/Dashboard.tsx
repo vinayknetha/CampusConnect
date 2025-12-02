@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line 
 } from 'recharts';
-import { Users, GraduationCap, CalendarCheck, AlertTriangle, MapPin } from 'lucide-react';
+import { Users, GraduationCap, CalendarCheck, AlertTriangle, MapPin, Clock } from 'lucide-react';
 
 const data = [
   { name: 'Mon', attendance: 92 },
@@ -14,9 +14,118 @@ const data = [
   { name: 'Fri', attendance: 78 },
 ];
 
+const studentAttendanceData = [
+  { course: 'CS101', status: 'Present', date: 'Today, 10:00 AM', location: 'Bld-A 101' },
+  { course: 'HIS202', status: 'Present', date: 'Yesterday, 2:00 PM', location: 'Bld-B 204' },
+  { course: 'ENG301', status: 'Absent', date: 'Mon, 9:00 AM', location: '-' },
+  { course: 'CS101', status: 'Present', date: 'Last Week', location: 'Bld-A 101' },
+];
+
 export default function Dashboard() {
   const { currentUser } = useStore();
   const isFaculty = currentUser?.role === 'faculty';
+  const isStudent = currentUser?.role === 'student';
+
+  if (isStudent) {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-500">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-heading font-bold text-foreground">My Dashboard</h1>
+            <p className="text-muted-foreground">
+              Welcome back, {currentUser?.name}. You have 2 classes today.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-3">
+          <Card className="border-l-4 border-l-green-500">
+             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Overall Attendance</CardTitle>
+              <CalendarCheck className="h-4 w-4 text-green-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">94%</div>
+              <p className="text-xs text-muted-foreground">You are doing great!</p>
+            </CardContent>
+          </Card>
+          <Card className="border-l-4 border-l-blue-500">
+             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Courses Enrolled</CardTitle>
+              <GraduationCap className="h-4 w-4 text-blue-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">6</div>
+              <p className="text-xs text-muted-foreground">Computer Science Major</p>
+            </CardContent>
+          </Card>
+          <Card className="border-l-4 border-l-amber-500">
+             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Next Class</CardTitle>
+              <Clock className="h-4 w-4 text-amber-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">10:00 AM</div>
+              <p className="text-xs text-muted-foreground">CS101 - Bld-A 101</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid md:grid-cols-3 gap-6">
+          <Card className="col-span-2">
+            <CardHeader>
+              <CardTitle>Recent Attendance History</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {studentAttendanceData.map((record, i) => (
+                  <div key={i} className="flex items-center justify-between p-3 border rounded-lg bg-card hover:bg-accent/5 transition-colors">
+                    <div className="flex items-center gap-4">
+                      <div className={`w-2 h-12 rounded-full ${
+                        record.status === 'Present' ? 'bg-green-500' : 'bg-red-500'
+                      }`} />
+                      <div>
+                        <p className="font-bold text-foreground">{record.course}</p>
+                        <p className="text-sm text-muted-foreground">{record.date} • {record.location}</p>
+                      </div>
+                    </div>
+                    <div className={`px-3 py-1 rounded-full text-xs font-bold ${
+                      record.status === 'Present' 
+                        ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
+                        : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                    }`}>
+                      {record.status}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Notifications</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {ALERTS.map(alert => (
+                <div key={alert.id} className="p-3 bg-destructive/10 border border-destructive/20 rounded-md">
+                  <div className="flex items-center gap-2 text-destructive font-bold mb-1">
+                    <AlertTriangle className="w-4 h-4" />
+                    {alert.type} Alert
+                  </div>
+                  <p className="text-sm text-destructive/80">{alert.location} • {alert.time}</p>
+                </div>
+              ))}
+              <div className="p-3 bg-muted rounded-md">
+                 <p className="text-sm font-medium">Assignment Due</p>
+                 <p className="text-xs text-muted-foreground">CS101 Project due tomorrow</p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">

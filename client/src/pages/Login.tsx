@@ -59,11 +59,12 @@ export default function Login() {
           </div>
 
           <Tabs defaultValue="faculty" onValueChange={handleRoleChange} className="w-full">
-            <TabsList className="grid w-full grid-cols-4 mb-6">
+            <TabsList className="grid w-full grid-cols-5 mb-6">
               <TabsTrigger value="super_admin">Admin</TabsTrigger>
               <TabsTrigger value="org_admin">Org</TabsTrigger>
               <TabsTrigger value="dept_admin">Dept</TabsTrigger>
               <TabsTrigger value="faculty">Faculty</TabsTrigger>
+              <TabsTrigger value="student">Student</TabsTrigger>
             </TabsList>
 
             {!show2FA ? (
