@@ -17,7 +17,10 @@ export const users = pgTable("users", {
   dept: text("dept"),
   reportsTo: varchar("reports_to").references(() => users.id),
   isActive: boolean("is_active").notNull().default(true),
+  // Audit columns
+  createdBy: varchar("created_by"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
@@ -39,12 +42,17 @@ export const departments = pgTable("departments", {
   code: text("code").notNull().unique(),
   headId: varchar("head_id").references(() => users.id),
   description: text("description"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertDepartmentSchema = createInsertSchema(departments).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertDepartment = z.infer<typeof insertDepartmentSchema>;
@@ -61,7 +69,10 @@ export const courses = pgTable("courses", {
   building: text("building"),
   semester: text("semester"),
   maxStudents: integer("max_students"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
@@ -81,11 +92,18 @@ export const courseFaculty = pgTable("course_faculty", {
   facultyId: varchar("faculty_id").references(() => users.id, { onDelete: 'cascade' }).notNull(),
   isPrimary: boolean("is_primary").default(false),
   assignedAt: timestamp("assigned_at").defaultNow().notNull(),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertCourseFacultySchema = createInsertSchema(courseFaculty).omit({
   id: true,
   assignedAt: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertCourseFaculty = z.infer<typeof insertCourseFacultySchema>;
@@ -97,11 +115,18 @@ export const courseEnrollments = pgTable("course_enrollments", {
   courseId: varchar("course_id").references(() => courses.id, { onDelete: 'cascade' }).notNull(),
   studentId: varchar("student_id").references(() => users.id, { onDelete: 'cascade' }).notNull(),
   enrolledAt: timestamp("enrolled_at").defaultNow().notNull(),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertCourseEnrollmentSchema = createInsertSchema(courseEnrollments).omit({
   id: true,
   enrolledAt: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertCourseEnrollment = z.infer<typeof insertCourseEnrollmentSchema>;
@@ -118,12 +143,17 @@ export const courseMeetings = pgTable("course_meetings", {
   building: text("building"),
   meetingType: text("meeting_type").default('lecture'), // 'lecture', 'lab', 'tutorial', 'seminar'
   isActive: boolean("is_active").notNull().default(true),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertCourseMeetingSchema = createInsertSchema(courseMeetings).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertCourseMeeting = z.infer<typeof insertCourseMeetingSchema>;
@@ -141,13 +171,18 @@ export const attendanceRecords = pgTable("attendance_records", {
   location: text("location"),
   geoVerified: boolean("geo_verified").default(false),
   notes: text("notes"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertAttendanceRecordSchema = createInsertSchema(attendanceRecords).omit({
   id: true,
   markedAt: true,
   createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertAttendanceRecord = z.infer<typeof insertAttendanceRecordSchema>;
@@ -162,13 +197,18 @@ export const emergencyAlerts = pgTable("emergency_alerts", {
   targetAudience: text("target_audience").notNull(), // 'all', 'students', 'faculty', 'building_a', etc
   broadcastBy: varchar("broadcast_by").references(() => users.id).notNull(),
   status: text("status").notNull().default('active'), // 'active', 'resolved', 'cancelled'
-  createdAt: timestamp("created_at").defaultNow().notNull(),
   resolvedAt: timestamp("resolved_at"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertEmergencyAlertSchema = createInsertSchema(emergencyAlerts).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
   resolvedAt: true,
 });
 
@@ -183,12 +223,17 @@ export const notifications = pgTable("notifications", {
   message: text("message").notNull(),
   type: text("type").notNull(), // 'info', 'alert', 'success', 'warning'
   isRead: boolean("is_read").notNull().default(false),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertNotificationSchema = createInsertSchema(notifications).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertNotification = z.infer<typeof insertNotificationSchema>;
@@ -200,10 +245,12 @@ export const announcements = pgTable("announcements", {
   title: text("title").notNull(),
   content: text("content").notNull(),
   severity: text("severity").notNull(), // 'info', 'urgent', 'emergency', 'action_required'
-  createdBy: varchar("created_by").references(() => users.id).notNull(),
   isActive: boolean("is_active").notNull().default(true),
   expiresAt: timestamp("expires_at"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
@@ -225,10 +272,17 @@ export const announcementTargets = pgTable("announcement_targets", {
   targetDepartmentId: varchar("target_department_id").references(() => departments.id, { onDelete: 'cascade' }),
   targetCourseId: varchar("target_course_id").references(() => courses.id, { onDelete: 'cascade' }),
   targetUserId: varchar("target_user_id").references(() => users.id, { onDelete: 'cascade' }),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertAnnouncementTargetSchema = createInsertSchema(announcementTargets).omit({
   id: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertAnnouncementTarget = z.infer<typeof insertAnnouncementTargetSchema>;
@@ -239,12 +293,14 @@ export const surveys = pgTable("surveys", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   description: text("description"),
-  createdBy: varchar("created_by").references(() => users.id).notNull(),
   isAnonymous: boolean("is_anonymous").notNull().default(false),
   status: text("status").notNull().default('draft'), // 'draft', 'active', 'closed'
   startsAt: timestamp("starts_at"),
   endsAt: timestamp("ends_at"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
@@ -266,10 +322,17 @@ export const surveyQuestions = pgTable("survey_questions", {
   options: text("options").array(), // For multiple choice questions
   isRequired: boolean("is_required").notNull().default(true),
   orderIndex: integer("order_index").notNull().default(0),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertSurveyQuestionSchema = createInsertSchema(surveyQuestions).omit({
   id: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertSurveyQuestion = z.infer<typeof insertSurveyQuestionSchema>;
@@ -282,11 +345,18 @@ export const surveyResponses = pgTable("survey_responses", {
   respondentId: varchar("respondent_id").references(() => users.id, { onDelete: 'cascade' }),
   isAnonymous: boolean("is_anonymous").notNull().default(false),
   submittedAt: timestamp("submitted_at").defaultNow().notNull(),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertSurveyResponseSchema = createInsertSchema(surveyResponses).omit({
   id: true,
   submittedAt: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertSurveyResponse = z.infer<typeof insertSurveyResponseSchema>;
@@ -300,10 +370,17 @@ export const surveyAnswers = pgTable("survey_answers", {
   answerText: text("answer_text"),
   selectedOptions: text("selected_options").array(),
   ratingValue: integer("rating_value"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertSurveyAnswerSchema = createInsertSchema(surveyAnswers).omit({
   id: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertSurveyAnswer = z.infer<typeof insertSurveyAnswerSchema>;
@@ -321,12 +398,16 @@ export const systemSettings = pgTable("system_settings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   key: text("key").notNull().unique(),
   value: text("value").notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedBy: varchar("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertSystemSettingSchema = createInsertSchema(systemSettings).omit({
   id: true,
+  createdAt: true,
   updatedAt: true,
 });
 
@@ -339,13 +420,17 @@ export const holidays = pgTable("holidays", {
   name: text("name").notNull(),
   date: timestamp("date").notNull(),
   isRecurring: boolean("is_recurring").notNull().default(false),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  // Audit columns
   createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertHolidaySchema = createInsertSchema(holidays).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertHoliday = z.infer<typeof insertHolidaySchema>;
@@ -360,12 +445,17 @@ export const buildings = pgTable("buildings", {
   floors: integer("floors"),
   classrooms: integer("classrooms"),
   isActive: boolean("is_active").notNull().default(true),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const insertBuildingSchema = createInsertSchema(buildings).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertBuilding = z.infer<typeof insertBuildingSchema>;
@@ -392,7 +482,10 @@ export const studentProfiles = pgTable("student_profiles", {
   dateOfBirth: timestamp("date_of_birth"),
   gender: text("gender"),
   nationality: text("nationality"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
@@ -424,7 +517,10 @@ export const facultyProfiles = pgTable("faculty_profiles", {
   dateOfBirth: timestamp("date_of_birth"),
   gender: text("gender"),
   emergencyContact: text("emergency_contact"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
@@ -453,7 +549,10 @@ export const staffProfiles = pgTable("staff_profiles", {
   dateOfBirth: timestamp("date_of_birth"),
   gender: text("gender"),
   emergencyContact: text("emergency_contact"),
+  // Audit columns
+  createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  modifiedBy: varchar("modified_by").references(() => users.id),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
