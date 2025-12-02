@@ -104,7 +104,7 @@ const OrgNode = ({ user, allUsers, level = 0 }: { user: typeof USERS[0], allUser
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="opacity-0 group-hover:opacity-100 transition-opacity">
               <MoreHorizontal className="w-4 h-4" />
-            </DropdownMenuTrigger>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
