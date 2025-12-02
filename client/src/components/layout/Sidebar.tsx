@@ -14,7 +14,8 @@ import {
   ChevronsUpDown,
   Check,
   Megaphone,
-  ClipboardList
+  ClipboardList,
+  Calendar
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -33,6 +34,7 @@ export function Sidebar() {
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['super_admin', 'dept_admin', 'faculty', 'student', 'staff'] },
     { href: '/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['faculty', 'dept_admin'] },
     { href: '/courses', label: 'Courses', icon: BookOpen, roles: ['dept_admin', 'faculty', 'student'] },
+    { href: '/calendar', label: 'Calendar', icon: Calendar, roles: ['faculty', 'student'] },
     { href: '/announcements', label: 'Announcements', icon: Megaphone, roles: ['super_admin', 'dept_admin', 'faculty', 'student', 'staff'] },
     { href: '/departments', label: 'Departments', icon: Building2, roles: ['super_admin'] },
     { href: '/users', label: currentRole === 'super_admin' ? 'Organization Chart' : 'My Team', icon: Users, roles: ['super_admin', 'dept_admin'] },
