@@ -133,6 +133,7 @@ export interface IStorage {
   getEnrolledStudentsWithDetails(courseId: string): Promise<User[]>;
   
   // Attendance
+  getAllAttendance(): Promise<AttendanceRecord[]>;
   getAttendanceRecord(id: string): Promise<AttendanceRecord | undefined>;
   getAttendanceByCourse(courseId: string, date?: Date): Promise<AttendanceRecord[]>;
   getAttendanceByStudent(studentId: string): Promise<AttendanceRecord[]>;
@@ -478,6 +479,10 @@ export class DbStorage implements IStorage {
   }
 
   // Attendance
+  async getAllAttendance(): Promise<AttendanceRecord[]> {
+    return await db.select().from(schema.attendanceRecords);
+  }
+
   async getAttendanceRecord(id: string): Promise<AttendanceRecord | undefined> {
     const result = await db.select().from(schema.attendanceRecords).where(eq(schema.attendanceRecords.id, id)).limit(1);
     return result[0];

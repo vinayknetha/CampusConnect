@@ -117,6 +117,18 @@ export default function Dashboard() {
     staleTime: Infinity,
   });
 
+  // Fetch dashboard stats for Super Admin
+  const { data: dashboardStats } = useQuery({
+    queryKey: ['/api/dashboard/stats'],
+    queryFn: async () => {
+      const res = await fetch('/api/dashboard/stats');
+      if (!res.ok) return null;
+      return res.json();
+    },
+    staleTime: 30000,
+    enabled: isSuperAdmin,
+  });
+
   const academicYear = settings.academic_year || new Date().getFullYear().toString();
   const currentSemesterName = settings.current_semester || 'Fall';
   const currentSemester = `${currentSemesterName} ${academicYear}`;
@@ -1427,93 +1439,60 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Current Year Header */}
+        {/* Current Semester Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Calendar className="w-6 h-6 text-primary" />
             <div>
-              <h2 className="text-2xl font-bold">{currentYear} Academic Year</h2>
-              <p className="text-sm text-muted-foreground">Current year report and statistics</p>
+              <h2 className="text-2xl font-bold">{dashboardStats?.currentSemester || currentSemester}</h2>
+              <p className="text-sm text-muted-foreground">Current semester statistics</p>
             </div>
           </div>
           <Badge variant="default" className="text-sm px-3 py-1">
-            Current Year
+            Current Semester
           </Badge>
         </div>
 
-        {/* Current Year Stats */}
+        {/* Current Semester Stats */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-primary">
+          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-primary" data-testid="card-total-students">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Total Students</CardTitle>
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{currentReport.totalStudents.toLocaleString()}</div>
-              {previousReport && (
-                <div className="flex items-center gap-1 text-xs">
-                  {getGrowth(currentReport.totalStudents, previousReport.totalStudents)! > 0 ? (
-                    <TrendingUp className="w-3 h-3 text-green-600" />
-                  ) : (
-                    <TrendingDown className="w-3 h-3 text-red-600" />
-                  )}
-                  <span className={getGrowth(currentReport.totalStudents, previousReport.totalStudents)! > 0 ? 'text-green-600' : 'text-red-600'}>
-                    {getGrowth(currentReport.totalStudents, previousReport.totalStudents)}% from last year
-                  </span>
-                </div>
-              )}
+              <div className="text-2xl font-bold">{(dashboardStats?.totalStudents || 0).toLocaleString()}</div>
+              <p className="text-xs text-muted-foreground">All enrolled students</p>
             </CardContent>
           </Card>
-          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-green-500">
+          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-green-500" data-testid="card-avg-attendance">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Avg. Attendance</CardTitle>
               <CalendarCheck className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{currentReport.avgAttendance}%</div>
-              {previousReport && (
-                <div className="flex items-center gap-1 text-xs">
-                  {getGrowth(currentReport.avgAttendance, previousReport.avgAttendance)! > 0 ? (
-                    <TrendingUp className="w-3 h-3 text-green-600" />
-                  ) : (
-                    <TrendingDown className="w-3 h-3 text-red-600" />
-                  )}
-                  <span className={getGrowth(currentReport.avgAttendance, previousReport.avgAttendance)! > 0 ? 'text-green-600' : 'text-red-600'}>
-                    {getGrowth(currentReport.avgAttendance, previousReport.avgAttendance)}% from last year
-                  </span>
-                </div>
-              )}
+              <div className="text-2xl font-bold">{dashboardStats?.avgAttendance || 0}%</div>
+              <p className="text-xs text-muted-foreground">Current semester active courses</p>
             </CardContent>
           </Card>
-          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-amber-500">
+          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-amber-500" data-testid="card-active-courses">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Active Courses</CardTitle>
               <BookOpen className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{currentReport.totalCourses}</div>
-              <p className="text-xs text-muted-foreground">{currentReport.facultyCount} faculty members</p>
+              <div className="text-2xl font-bold">{dashboardStats?.activeCourses || 0}</div>
+              <p className="text-xs text-muted-foreground">{dashboardStats?.totalFaculty || 0} faculty members</p>
             </CardContent>
           </Card>
-          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-purple-500">
+          <Card className="hover:shadow-md transition-shadow border-l-4 border-l-purple-500" data-testid="card-graduation-rate">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Graduation Rate</CardTitle>
               <GraduationCap className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{currentReport.graduationRate}%</div>
-              {previousReport && (
-                <div className="flex items-center gap-1 text-xs">
-                  {getGrowth(currentReport.graduationRate, previousReport.graduationRate)! > 0 ? (
-                    <TrendingUp className="w-3 h-3 text-green-600" />
-                  ) : (
-                    <TrendingDown className="w-3 h-3 text-red-600" />
-                  )}
-                  <span className={getGrowth(currentReport.graduationRate, previousReport.graduationRate)! > 0 ? 'text-green-600' : 'text-red-600'}>
-                    {getGrowth(currentReport.graduationRate, previousReport.graduationRate)}% from last year
-                  </span>
-                </div>
-              )}
+              <div className="text-2xl font-bold">{dashboardStats?.graduationRate || 0}%</div>
+              <p className="text-xs text-muted-foreground">{dashboardStats?.departmentCount || 0} departments</p>
             </CardContent>
           </Card>
         </div>

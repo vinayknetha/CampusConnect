@@ -1129,5 +1129,66 @@ export async function registerRoutes(
     }
   });
 
+  // Super Admin Dashboard Stats endpoint
+  app.get("/api/dashboard/stats", async (req, res) => {
+    try {
+      // Get all users
+      const allUsers = await storage.getAllUsers();
+      
+      // Count students (users with 'student' role)
+      const totalStudents = allUsers.filter(u => u.roles.includes('student')).length;
+      
+      // Count faculty
+      const totalFaculty = allUsers.filter(u => u.roles.includes('faculty')).length;
+      
+      // Get current semester from settings
+      const academicYearSetting = await storage.getSetting('academic_year');
+      const currentSemesterSetting = await storage.getSetting('current_semester');
+      const academicYear = academicYearSetting?.value || new Date().getFullYear().toString();
+      const currentSemesterName = currentSemesterSetting?.value || 'Fall';
+      const currentSemester = `${currentSemesterName} ${academicYear}`;
+      
+      // Get all courses and filter for current semester (active courses)
+      const allCourses = await storage.getAllCourses();
+      const activeCourses = allCourses.filter(c => c.semester === currentSemester);
+      
+      // Get all attendance records for current semester courses
+      const activeCoursesIds = activeCourses.map(c => c.id);
+      const allAttendance = await storage.getAllAttendance();
+      
+      // Calculate average attendance for current semester active courses
+      const currentSemesterAttendance = allAttendance.filter(
+        (a: { courseId: string; status: string }) => activeCoursesIds.includes(a.courseId) && (a.status === 'present' || a.status === 'absent')
+      );
+      
+      let avgAttendance = 0;
+      if (currentSemesterAttendance.length > 0) {
+        const presentCount = currentSemesterAttendance.filter((a: { status: string }) => a.status === 'present').length;
+        avgAttendance = Math.round((presentCount / currentSemesterAttendance.length) * 100 * 10) / 10;
+      }
+      
+      // Get graduation rate from settings (default to 0 if not set)
+      const graduationRateSetting = await storage.getSetting('graduation_rate');
+      const graduationRate = graduationRateSetting ? parseFloat(graduationRateSetting.value) : 0;
+      
+      // Get departments count
+      const departments = await storage.getAllDepartments();
+      const departmentCount = departments.length;
+      
+      res.json({
+        totalStudents,
+        totalFaculty,
+        activeCourses: activeCourses.length,
+        avgAttendance,
+        graduationRate,
+        departmentCount,
+        currentSemester,
+      });
+    } catch (error) {
+      console.error("Error fetching dashboard stats:", error);
+      res.status(500).json({ error: "Failed to fetch dashboard stats" });
+    }
+  });
+
   return httpServer;
 }
