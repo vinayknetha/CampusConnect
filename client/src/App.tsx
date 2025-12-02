@@ -9,6 +9,7 @@ import Emergency from "@/pages/Emergency";
 import UsersPage from "@/pages/Users";
 import Announcements from "@/pages/Announcements";
 import Departments from "@/pages/Departments";
+import Surveys from "@/pages/Surveys";
 import NotFound from "@/pages/not-found";
 import { Layout } from "@/components/layout/Layout";
 
@@ -38,6 +39,9 @@ function Router() {
       </Route>
       <Route path="/departments">
         <Layout><Departments /></Layout>
+      </Route>
+      <Route path="/surveys">
+        <Layout><Surveys /></Layout>
       </Route>
 
       {/* Default Redirect */}

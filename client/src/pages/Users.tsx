@@ -199,10 +199,13 @@ const UserCard = ({ user, isExpanded, onToggle, hasChildren, childCount, compact
 };
 
 export default function UsersPage() {
-  const { currentRole } = useStore();
+  const { currentRole, currentUser } = useStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string | null>(null);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
+  
+  const isSuperAdmin = currentRole === 'super_admin';
+  const isDeptAdmin = currentRole === 'dept_admin';
 
   const { data: users = [], isLoading, error } = useQuery({
     queryKey: ['users'],
@@ -245,8 +248,25 @@ export default function UsersPage() {
       return users.filter(u => u.reportsTo === facultyId && u.roles.includes('student'));
     };
 
-    return { superAdmins, deptAdmins, getDeptAdminChildren, getFacultyStudents };
-  }, [users]);
+    // For Dept Admin view - get only their direct reports
+    const getMyTeam = () => {
+      if (!currentUser?.id) return { staff: [], faculty: [], allStudents: [] };
+      const myDirectReports = users.filter(u => u.reportsTo === currentUser.id);
+      const staff = myDirectReports.filter(u => u.roles.includes('staff'));
+      const faculty = myDirectReports.filter(u => u.roles.includes('faculty') && !u.roles.includes('staff'));
+      
+      // Get all students under all faculty in my team
+      const allStudents: User[] = [];
+      faculty.forEach(f => {
+        const students = users.filter(u => u.reportsTo === f.id && u.roles.includes('student'));
+        allStudents.push(...students);
+      });
+      
+      return { staff, faculty, allStudents };
+    };
+
+    return { superAdmins, deptAdmins, getDeptAdminChildren, getFacultyStudents, getMyTeam };
+  }, [users, currentUser?.id]);
 
   const filteredUsers = useMemo(() => {
     if (!searchQuery && !roleFilter) return users;
@@ -264,6 +284,17 @@ export default function UsersPage() {
   }, [users, searchQuery, roleFilter]);
 
   const getRoleCounts = () => {
+    if (isDeptAdmin) {
+      const myTeam = hierarchy.getMyTeam();
+      return {
+        total: myTeam.staff.length + myTeam.faculty.length + myTeam.allStudents.length,
+        superAdmin: 0,
+        deptAdmin: 0,
+        staff: myTeam.staff.length,
+        faculty: myTeam.faculty.length,
+        student: myTeam.allStudents.length,
+      };
+    }
     return {
       total: users.length,
       superAdmin: users.filter(u => u.roles.includes('super_admin')).length,
@@ -275,6 +306,11 @@ export default function UsersPage() {
   };
 
   const counts = getRoleCounts();
+  
+  // Roles to show in filter based on current user's role
+  const visibleRoleFilters = isDeptAdmin 
+    ? ['staff', 'faculty', 'student'] 
+    : Object.keys(roleConfig);
 
   if (isLoading) {
     return (
@@ -300,25 +336,34 @@ export default function UsersPage() {
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-foreground">Organization Chart</h1>
+          <h1 className="text-3xl font-heading font-bold text-foreground">
+            {isSuperAdmin ? 'Organization Chart' : 'My Team'}
+          </h1>
           <p className="text-muted-foreground">
-            View and manage the organizational hierarchy
+            {isSuperAdmin 
+              ? 'View and manage the organizational hierarchy'
+              : 'View staff, faculty, and students assigned to you'
+            }
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={expandAll}>
-            Expand All
-          </Button>
-          <Button variant="outline" size="sm" onClick={collapseAll}>
-            Collapse All
-          </Button>
+          {isSuperAdmin && (
+            <>
+              <Button variant="outline" size="sm" onClick={expandAll}>
+                Expand All
+              </Button>
+              <Button variant="outline" size="sm" onClick={collapseAll}>
+                Collapse All
+              </Button>
+            </>
+          )}
           <Button className="gap-2">
             <Plus className="w-4 h-4" /> Add User
           </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+      <div className={cn("grid gap-3", isDeptAdmin ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2 md:grid-cols-6")}>
         <Card 
           className={cn("cursor-pointer hover:shadow-md transition-shadow", !roleFilter && "ring-2 ring-primary")}
           onClick={() => setRoleFilter(null)}
@@ -327,7 +372,7 @@ export default function UsersPage() {
           <CardContent className="pt-4 pb-3">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">All Users</p>
+                <p className="text-xs text-muted-foreground">{isDeptAdmin ? 'My Team' : 'All Users'}</p>
                 <p className="text-xl font-bold">{counts.total}</p>
               </div>
               <Users className="w-6 h-6 text-muted-foreground" />
@@ -335,7 +380,9 @@ export default function UsersPage() {
           </CardContent>
         </Card>
         
-        {Object.entries(roleConfig).map(([role, config]) => {
+        {visibleRoleFilters.map((role) => {
+          const config = roleConfig[role as keyof typeof roleConfig];
+          if (!config) return null;
           const count = counts[role === 'super_admin' ? 'superAdmin' : role === 'dept_admin' ? 'deptAdmin' : role as keyof typeof counts] || 0;
           const Icon = config.icon;
           
@@ -368,7 +415,7 @@ export default function UsersPage() {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle>Hierarchy View</CardTitle>
+            <CardTitle>{isDeptAdmin ? 'Team Members' : 'Hierarchy View'}</CardTitle>
             <div className="relative w-64">
               <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input 
@@ -381,7 +428,10 @@ export default function UsersPage() {
             </div>
           </div>
           <CardDescription>
-            Super Admins → Dept Admins → Staff & Faculty → Students
+            {isDeptAdmin 
+              ? 'Staff & Faculty (side by side) → Students (under Faculty)'
+              : 'Super Admins → Dept Admins → Staff & Faculty → Students'
+            }
           </CardDescription>
         </CardHeader>
         <CardContent className="pb-8">
@@ -396,7 +446,87 @@ export default function UsersPage() {
                 <UserCard key={user.id} user={user} />
               ))}
             </div>
+          ) : isDeptAdmin ? (
+            /* Dept Admin View - Staff & Faculty side by side, Students under Faculty */
+            <div className="space-y-6">
+              {(() => {
+                const myTeam = hierarchy.getMyTeam();
+                const hasTeam = myTeam.staff.length > 0 || myTeam.faculty.length > 0;
+                
+                if (!hasTeam) {
+                  return (
+                    <div className="flex flex-col items-center justify-center py-12 text-center">
+                      <Users className="w-12 h-12 text-muted-foreground/40 mb-4" />
+                      <h3 className="font-semibold text-lg mb-1">No Team Members</h3>
+                      <p className="text-sm text-muted-foreground">No staff or faculty assigned to you yet</p>
+                    </div>
+                  );
+                }
+                
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {/* Staff Column */}
+                    {myTeam.staff.length > 0 && (
+                      <div>
+                        <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
+                          <Clipboard className="w-4 h-4 text-teal-600" />
+                          Staff ({myTeam.staff.length})
+                        </h3>
+                        <div className="space-y-2">
+                          {myTeam.staff.map(s => (
+                            <UserCard key={s.id} user={s} />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Faculty Column with Students */}
+                    {myTeam.faculty.length > 0 && (
+                      <div>
+                        <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
+                          <BookOpen className="w-4 h-4 text-amber-600" />
+                          Faculty ({myTeam.faculty.length})
+                        </h3>
+                        <div className="space-y-3">
+                          {myTeam.faculty.map(f => {
+                            const students = hierarchy.getFacultyStudents(f.id);
+                            const hasFacultyStudents = students.length > 0;
+                            const isFacultyExpanded = expandedNodes.has(f.id);
+
+                            return (
+                              <div key={f.id}>
+                                <UserCard 
+                                  user={f}
+                                  hasChildren={hasFacultyStudents}
+                                  isExpanded={isFacultyExpanded}
+                                  onToggle={() => toggleNode(f.id)}
+                                  childCount={hasFacultyStudents ? `${students.length} Students` : undefined}
+                                />
+
+                                {/* Students under Faculty */}
+                                {isFacultyExpanded && hasFacultyStudents && (
+                                  <div className="ml-6 mt-2 border-l-2 border-amber-200 pl-4 space-y-2">
+                                    <h4 className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
+                                      <GraduationCap className="w-3 h-3 text-green-600" />
+                                      Students ({students.length})
+                                    </h4>
+                                    {students.map(student => (
+                                      <UserCard key={student.id} user={student} compact />
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
           ) : (
+            /* Super Admin View - Full Organization Hierarchy */
             <div className="space-y-6">
               {/* Level 1: Super Admins - Side by Side */}
               <div>

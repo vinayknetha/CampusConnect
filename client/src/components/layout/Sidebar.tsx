@@ -35,8 +35,9 @@ export function Sidebar() {
     { href: '/courses', label: 'Courses', icon: BookOpen, roles: ['dept_admin', 'faculty', 'student'] },
     { href: '/announcements', label: 'Announcements', icon: Megaphone, roles: ['super_admin', 'dept_admin', 'faculty', 'student', 'staff'] },
     { href: '/departments', label: 'Departments', icon: Building2, roles: ['super_admin'] },
-    { href: '/users', label: currentRole === 'super_admin' ? 'Organization Chart' : 'Users', icon: Users, roles: ['super_admin', 'dept_admin'] },
+    { href: '/users', label: currentRole === 'super_admin' ? 'Organization Chart' : 'My Team', icon: Users, roles: ['super_admin', 'dept_admin'] },
     { href: '/emergency', label: 'Emergency Alerts', icon: ShieldAlert, roles: ['super_admin'] },
+    { href: '/surveys', label: 'Surveys', icon: ClipboardList, roles: ['super_admin', 'dept_admin', 'faculty', 'student', 'staff'] },
     { href: '/settings', label: 'Settings', icon: Settings, roles: ['super_admin'] },
   ];
 
