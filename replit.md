@@ -86,7 +86,13 @@ Preferred communication style: Simple, everyday language.
 - Email and password-based authentication
 - Multi-role support per user (single user can have multiple roles like faculty + dept_admin)
 - Active role switching capability for users with multiple roles
-- Session-based authentication (implementation details in storage layer)
+- **Prototype Pattern**: Currently uses x-user-id header for user identification across all API endpoints
+- **Future Improvement**: Production deployment requires implementing proper session/JWT authentication middleware
+
+**Security Notes for Production**
+- All API endpoints currently trust client-supplied x-user-id headers (prototype pattern)
+- Before production: implement centralized session/JWT authentication
+- QR attendance scanning and other sensitive operations require server-verified identity
 
 **Authorization Model**
 - Role hierarchy: super_admin → dept_admin → faculty → staff/student
@@ -126,7 +132,15 @@ Preferred communication style: Simple, everyday language.
 
 **Additional Utilities**
 - `framer-motion`: Animation library (used in Attendance page)
+- `qrcode`: QR code generation library for faculty attendance sessions
+- `html5-qrcode`: Camera-based QR code scanning for student attendance marking
 - Custom meta image plugin for OpenGraph/Twitter card dynamic URL generation based on Replit deployment domain
+
+**QR Attendance System**
+- Faculty can start attendance sessions that generate rotating QR codes (~30 second refresh)
+- Students scan the QR code with their camera to mark attendance
+- System validates enrollment, prevents duplicates, and checks token expiry
+- attendance_sessions table tracks active sessions with tokens and status
 
 **Notable Architectural Decisions**
 - Monorepo structure with shared schema definitions between client and server
