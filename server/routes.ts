@@ -442,6 +442,17 @@ export async function registerRoutes(
     }
   });
 
+  // Get student's enrollments
+  app.get("/api/students/:studentId/enrollments", async (req, res) => {
+    try {
+      const enrollments = await storage.getEnrollmentsByStudent(req.params.studentId);
+      res.json(enrollments);
+    } catch (error) {
+      console.error("Error fetching student enrollments:", error);
+      res.status(500).json({ error: "Failed to fetch student enrollments" });
+    }
+  });
+
   // Attendance API Routes
   app.get("/api/attendance", async (req, res) => {
     try {
@@ -574,6 +585,17 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching active session:", error);
       res.status(500).json({ error: "Failed to fetch active session" });
+    }
+  });
+
+  // Get all active attendance sessions (for students to know which classes have scanning enabled)
+  app.get("/api/attendance/sessions/active", async (req, res) => {
+    try {
+      const sessions = await storage.getAllActiveSessions();
+      res.json(sessions);
+    } catch (error) {
+      console.error("Error fetching active sessions:", error);
+      res.status(500).json({ error: "Failed to fetch active sessions" });
     }
   });
   

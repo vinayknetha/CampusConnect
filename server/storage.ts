@@ -144,6 +144,7 @@ export interface IStorage {
   // Attendance Sessions (QR-based)
   createAttendanceSession(session: InsertAttendanceSession): Promise<AttendanceSession>;
   getActiveSessionForCourse(courseId: string): Promise<AttendanceSession | undefined>;
+  getAllActiveSessions(): Promise<AttendanceSession[]>;
   getSessionByToken(token: string): Promise<AttendanceSession | undefined>;
   updateSessionToken(sessionId: string, newToken: string, newExpiry: Date): Promise<AttendanceSession | undefined>;
   closeSession(sessionId: string): Promise<AttendanceSession | undefined>;
@@ -561,6 +562,19 @@ export class DbStorage implements IStorage {
       )
       .limit(1);
     return result[0];
+  }
+
+  async getAllActiveSessions(): Promise<AttendanceSession[]> {
+    const now = new Date();
+    return await db
+      .select()
+      .from(schema.attendanceSessions)
+      .where(
+        and(
+          eq(schema.attendanceSessions.status, 'active'),
+          sql`${schema.attendanceSessions.expiresAt} > ${now}`
+        )
+      );
   }
 
   async getSessionByToken(token: string): Promise<AttendanceSession | undefined> {

@@ -395,6 +395,49 @@ export default function Attendance() {
     enabled: !!selectedCourse && (isFaculty || isDeptAdmin),
   });
 
+  // Fetch all active attendance sessions (for students)
+  const { data: allActiveSessions = [] } = useQuery<AttendanceSession[]>({
+    queryKey: ['active-sessions'],
+    queryFn: async () => {
+      const res = await fetch('/api/attendance/sessions/active');
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: isStudent,
+    refetchInterval: 10000, // Refetch every 10 seconds to detect new sessions
+  });
+
+  // Fetch student's enrolled courses
+  const { data: studentEnrollments = [] } = useQuery<{ courseId: string; enrolledAt: string }[]>({
+    queryKey: ['student-enrollments', currentUser?.id],
+    queryFn: async () => {
+      if (!currentUser?.id) return [];
+      const res = await fetch(`/api/students/${currentUser.id}/enrollments`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: isStudent && !!currentUser?.id,
+  });
+
+  // Get enrolled courses with details for student
+  const studentCourses = useMemo(() => {
+    if (!isStudent || studentEnrollments.length === 0) return [];
+    return courses.filter(c => studentEnrollments.some(e => e.courseId === c.id));
+  }, [courses, studentEnrollments, isStudent]);
+
+  // Fetch student's attendance records for today
+  const { data: studentTodayAttendance = [] } = useQuery<AttendanceRecord[]>({
+    queryKey: ['student-attendance-today', currentUser?.id],
+    queryFn: async () => {
+      if (!currentUser?.id) return [];
+      const today = new Date().toISOString().split('T')[0];
+      const res = await fetch(`/api/attendance?studentId=${currentUser.id}&date=${today}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: isStudent && !!currentUser?.id,
+  });
+
   const { data: courseAttendance = [] } = useQuery<AttendanceRecord[]>({
     queryKey: ['course-attendance', selectedCourse, selectedDate],
     queryFn: async () => {
@@ -859,13 +902,26 @@ export default function Attendance() {
 
   // Student view - scan QR to mark attendance and view history
   if (isStudent) {
+    // Check which courses have active sessions
+    const getAttendanceStatus = (courseId: string) => {
+      const record = studentTodayAttendance.find(r => r.courseId === courseId);
+      return record ? record.status : null;
+    };
+
+    const hasActiveSession = (courseId: string) => {
+      return allActiveSessions.some(s => s.courseId === courseId);
+    };
+
+    // Use student's enrolled courses, or show all courses if not enrolled yet
+    const displayCourses = studentCourses.length > 0 ? studentCourses : courses.slice(0, 5);
+
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-heading font-bold text-foreground">My Attendance</h1>
             <p className="text-muted-foreground">
-              Scan QR code to mark your attendance for today's classes
+              Mark attendance for your classes by scanning QR codes
             </p>
           </div>
           <Badge variant="outline" className="text-lg px-4 py-2">
@@ -903,131 +959,193 @@ export default function Attendance() {
           </motion.div>
         )}
 
-        <div className="grid md:grid-cols-2 gap-6">
-          {/* QR Scanner Card */}
-          <Card className="border-2 border-primary/20">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Camera className="w-5 h-5 text-primary" />
-                Scan Attendance QR Code
+        {/* QR Scanner Modal */}
+        {scannerActive && (
+          <Card className="border-2 border-primary">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <Camera className="w-5 h-5 text-primary" />
+                  Scanning QR Code
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setScannerActive(false)}
+                  data-testid="button-stop-scanner"
+                >
+                  <Square className="w-4 h-4 mr-2" />
+                  Stop
+                </Button>
               </CardTitle>
-              <CardDescription>
-                Point your camera at the QR code displayed by your instructor
-              </CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col items-center">
-              {scannerActive ? (
-                <div className="w-full">
-                  <div 
-                    id="qr-scanner-region" 
-                    ref={scannerRef}
-                    className="w-full aspect-square bg-black rounded-lg overflow-hidden"
-                  />
-                  <Button
-                    variant="outline"
-                    className="w-full mt-4 gap-2"
-                    onClick={() => setScannerActive(false)}
-                    data-testid="button-stop-scanner"
-                  >
-                    <Square className="w-4 h-4" />
-                    Stop Scanner
-                  </Button>
+            <CardContent className="flex justify-center">
+              <div 
+                id="qr-scanner-region" 
+                ref={scannerRef}
+                className="w-full max-w-md aspect-square bg-black rounded-lg overflow-hidden"
+              />
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Today's Classes - Full Width & Bigger */}
+        <Card className="border-2">
+          <CardHeader className="pb-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-xl">
+                  <Calendar className="w-6 h-6 text-primary" />
+                  Today's Classes
+                </CardTitle>
+                <CardDescription className="text-base mt-1">
+                  {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                </CardDescription>
+              </div>
+              {allActiveSessions.length > 0 && (
+                <Badge className="bg-green-600 text-white animate-pulse">
+                  <div className="w-2 h-2 bg-white rounded-full mr-2" />
+                  {allActiveSessions.length} Active Session{allActiveSessions.length > 1 ? 's' : ''}
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              {displayCourses.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Calendar className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                  <p>No classes scheduled for today</p>
                 </div>
               ) : (
-                <div className="w-full flex flex-col items-center py-8">
-                  <div className="w-32 h-32 rounded-full bg-primary/10 flex items-center justify-center mb-6">
-                    <QrCode className="w-16 h-16 text-primary" />
-                  </div>
-                  <Button
-                    size="lg"
-                    className="w-full h-14 text-lg gap-3"
-                    onClick={() => {
-                      setScanResult(null);
-                      setScannerActive(true);
-                    }}
-                    disabled={scanLoading}
-                    data-testid="button-start-scanner"
-                  >
-                    {scanLoading ? (
-                      <>
-                        <RefreshCw className="w-5 h-5 animate-spin" />
-                        Processing...
-                      </>
-                    ) : (
-                      <>
-                        <Camera className="w-5 h-5" />
-                        Start Scanning
-                      </>
-                    )}
-                  </Button>
-                </div>
+                displayCourses.map((course) => {
+                  const status = getAttendanceStatus(course.id);
+                  const isActive = hasActiveSession(course.id);
+                  const isMarked = status === 'present' || status === 'late';
+                  
+                  return (
+                    <div 
+                      key={course.id}
+                      className={cn(
+                        "p-5 rounded-xl border-2 transition-all",
+                        isMarked 
+                          ? "bg-green-50 dark:bg-green-900/20 border-green-300 dark:border-green-800"
+                          : isActive
+                            ? "bg-primary/5 border-primary/30 shadow-sm"
+                            : "bg-muted/50 border-muted-foreground/20"
+                      )}
+                      data-testid={`class-card-${course.id}`}
+                    >
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            <span className="text-lg font-bold text-primary">{course.code}</span>
+                            <span className="text-lg font-semibold">{course.name}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-4 h-4" />
+                              {course.schedule || 'Schedule TBA'}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Building2 className="w-4 h-4" />
+                              {course.room ? `${course.building || ''} ${course.room}` : 'Room TBA'}
+                            </span>
+                            {course.faculty && course.faculty.length > 0 && (
+                              <span className="flex items-center gap-1">
+                                <Users className="w-4 h-4" />
+                                {course.faculty[0].name}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center gap-3">
+                          {isMarked ? (
+                            <Badge className="bg-green-600 text-white px-4 py-2 text-sm">
+                              <CheckCircle2 className="w-4 h-4 mr-2" />
+                              Present
+                            </Badge>
+                          ) : isActive ? (
+                            <Button
+                              size="lg"
+                              className="gap-2 h-12 px-6 bg-primary hover:bg-primary/90"
+                              onClick={() => {
+                                setScanResult(null);
+                                setScannerActive(true);
+                              }}
+                              disabled={scanLoading}
+                              data-testid={`button-scan-${course.id}`}
+                            >
+                              {scanLoading ? (
+                                <>
+                                  <RefreshCw className="w-5 h-5 animate-spin" />
+                                  Processing...
+                                </>
+                              ) : (
+                                <>
+                                  <QrCode className="w-5 h-5" />
+                                  Scan to Mark
+                                </>
+                              )}
+                            </Button>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <Badge variant="outline" className="px-4 py-2 text-sm text-muted-foreground">
+                                <Clock className="w-4 h-4 mr-2" />
+                                Not Started
+                              </Badge>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      
+                      {isActive && !isMarked && (
+                        <div className="mt-3 pt-3 border-t border-primary/20">
+                          <p className="text-sm text-primary font-medium flex items-center gap-2">
+                            <div className="w-2 h-2 bg-primary rounded-full animate-pulse" />
+                            Faculty is taking attendance now - tap "Scan to Mark" to mark your presence
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
               )}
-            </CardContent>
-          </Card>
-
-          {/* Today's Classes Card */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Calendar className="w-5 h-5" />
-                Today's Classes
-              </CardTitle>
-              <CardDescription>
-                {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                <div className="p-4 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-900/50">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-medium">CS101 - Intro to Programming</span>
-                    <Badge className="bg-green-600">Present</Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">9:00 AM - 10:30 AM • Room 201</p>
-                </div>
-                <div className="p-4 rounded-lg bg-muted border">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-medium">MATH201 - Calculus II</span>
-                    <Badge variant="outline">Pending</Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">11:00 AM - 12:30 PM • Room 105</p>
-                </div>
-                <div className="p-4 rounded-lg bg-muted border">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-medium">PHYS101 - Physics I</span>
-                    <Badge variant="outline">Pending</Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">2:00 PM - 3:30 PM • Room 302</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Attendance Statistics */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <Card className="bg-card">
             <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-foreground">18</div>
-              <div className="text-sm text-muted-foreground">Total Classes</div>
+              <div className="text-3xl font-bold text-foreground">{displayCourses.length}</div>
+              <div className="text-sm text-muted-foreground">Today's Classes</div>
             </CardContent>
           </Card>
           <Card className="bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-900/50">
             <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-green-700 dark:text-green-400">16</div>
+              <div className="text-3xl font-bold text-green-700 dark:text-green-400">
+                {studentTodayAttendance.filter(r => r.status === 'present' || r.status === 'late').length}
+              </div>
               <div className="text-sm text-green-600 dark:text-green-500">Present</div>
             </CardContent>
           </Card>
-          <Card className="bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/50">
+          <Card className="bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900/50">
             <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-red-700 dark:text-red-400">2</div>
-              <div className="text-sm text-red-600 dark:text-red-500">Absent</div>
+              <div className="text-3xl font-bold text-amber-700 dark:text-amber-400">
+                {displayCourses.length - studentTodayAttendance.length}
+              </div>
+              <div className="text-sm text-amber-600 dark:text-amber-500">Pending</div>
             </CardContent>
           </Card>
           <Card className="bg-primary/5 border-primary/20">
             <CardContent className="p-4 text-center">
-              <div className="text-3xl font-bold text-primary">89%</div>
-              <div className="text-sm text-primary/80">Attendance Rate</div>
+              <div className="text-3xl font-bold text-primary">
+                {allActiveSessions.length}
+              </div>
+              <div className="text-sm text-primary/80">Active Sessions</div>
             </CardContent>
           </Card>
         </div>
