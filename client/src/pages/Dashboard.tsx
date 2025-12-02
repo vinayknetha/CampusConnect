@@ -93,12 +93,6 @@ const yearlyReports = [
   },
 ];
 
-const studentAttendanceData = [
-  { course: 'CS101', status: 'Present', date: 'Today, 10:00 AM', location: 'Bld-A 101' },
-  { course: 'HIS202', status: 'Present', date: 'Yesterday, 2:00 PM', location: 'Bld-B 204' },
-  { course: 'ENG301', status: 'Absent', date: 'Mon, 9:00 AM', location: '-' },
-  { course: 'CS101', status: 'Present', date: 'Last Week', location: 'Bld-A 101' },
-];
 
 export default function Dashboard() {
   const { currentUser, currentRole } = useStore();
@@ -123,6 +117,55 @@ export default function Dashboard() {
   const academicYear = settings.academic_year || new Date().getFullYear().toString();
   const currentSemester = settings.current_semester || 'Fall';
 
+  // Fetch courses for mapping course names
+  const { data: courses = [] } = useQuery({
+    queryKey: ['/api/courses'],
+    queryFn: async () => {
+      const res = await fetch('/api/courses');
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: Infinity,
+    enabled: isStudent,
+  });
+
+  // Fetch student's attendance records
+  const { data: studentAttendance = [] } = useQuery({
+    queryKey: ['/api/attendance', 'student', currentUser?.id],
+    queryFn: async () => {
+      if (!currentUser?.id) return [];
+      const res = await fetch(`/api/attendance?studentId=${currentUser.id}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: 30000,
+    enabled: isStudent && !!currentUser?.id,
+  });
+
+  // Process attendance data with course names, grouped by course
+  const processedAttendanceHistory = studentAttendance
+    .map((record: any) => {
+      const course = courses.find((c: any) => c.id === record.courseId);
+      return {
+        ...record,
+        courseCode: course?.code || 'Unknown',
+        courseName: course?.name || 'Unknown Course',
+        building: course?.building || '',
+        room: course?.room || '',
+      };
+    })
+    .sort((a: any, b: any) => new Date(b.markedAt).getTime() - new Date(a.markedAt).getTime());
+
+  // Calculate student attendance stats
+  const studentStats = {
+    total: studentAttendance.length,
+    present: studentAttendance.filter((r: any) => r.status === 'present').length,
+    absent: studentAttendance.filter((r: any) => r.status === 'absent').length,
+  };
+  const attendanceRate = studentStats.total > 0 
+    ? Math.round((studentStats.present / studentStats.total) * 100) 
+    : 100;
+
   const currentReport = yearlyReports.find(r => r.year === selectedYear) || yearlyReports[0];
   const previousReport = yearlyReports.find(r => r.year === selectedYear - 1);
 
@@ -130,6 +173,23 @@ export default function Dashboard() {
     if (!previous) return null;
     const growth = ((current - previous) / previous * 100).toFixed(1);
     return parseFloat(growth);
+  };
+
+  // Format timestamp for display
+  const formatAttendanceTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const isToday = date.toDateString() === now.toDateString();
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const isYesterday = date.toDateString() === yesterday.toDateString();
+    
+    const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    
+    if (isToday) return `Today, ${timeStr}`;
+    if (isYesterday) return `Yesterday, ${timeStr}`;
+    return `${dateStr}, ${timeStr}`;
   };
 
   if (isStudent) {
@@ -155,28 +215,30 @@ export default function Dashboard() {
               <CalendarCheck className="h-4 w-4 text-green-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">94%</div>
-              <p className="text-xs text-muted-foreground">You are doing great!</p>
+              <div className="text-2xl font-bold">{attendanceRate}%</div>
+              <p className="text-xs text-muted-foreground">
+                {attendanceRate >= 90 ? 'You are doing great!' : attendanceRate >= 75 ? 'Keep it up!' : 'Attendance needs improvement'}
+              </p>
             </CardContent>
           </Card>
           <Card className="border-l-4 border-l-blue-500">
              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Courses Enrolled</CardTitle>
-              <GraduationCap className="h-4 w-4 text-blue-500" />
+              <CardTitle className="text-sm font-medium">Days Present</CardTitle>
+              <CalendarCheck className="h-4 w-4 text-blue-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">6</div>
-              <p className="text-xs text-muted-foreground">Computer Science Major</p>
+              <div className="text-2xl font-bold">{studentStats.present}</div>
+              <p className="text-xs text-muted-foreground">Out of {studentStats.total} classes</p>
             </CardContent>
           </Card>
-          <Card className="border-l-4 border-l-amber-500">
+          <Card className="border-l-4 border-l-red-500">
              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Next Class</CardTitle>
-              <Clock className="h-4 w-4 text-amber-500" />
+              <CardTitle className="text-sm font-medium">Days Absent</CardTitle>
+              <AlertTriangle className="h-4 w-4 text-red-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">10:00 AM</div>
-              <p className="text-xs text-muted-foreground">CS101 - Bld-A 101</p>
+              <div className="text-2xl font-bold text-red-600">{studentStats.absent}</div>
+              <p className="text-xs text-muted-foreground">This semester</p>
             </CardContent>
           </Card>
         </div>
@@ -184,30 +246,44 @@ export default function Dashboard() {
         <div className="grid md:grid-cols-3 gap-6">
           <Card className="col-span-2">
             <CardHeader>
-              <CardTitle>Recent Attendance History</CardTitle>
+              <CardTitle className="flex items-center gap-2">
+                <CalendarCheck className="w-5 h-5 text-primary" />
+                Attendance History
+              </CardTitle>
+              <CardDescription>Your attendance records with timestamps</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {studentAttendanceData.map((record, i) => (
-                  <div key={i} className="flex items-center justify-between p-3 border rounded-lg bg-card hover:bg-accent/5 transition-colors">
-                    <div className="flex items-center gap-4">
-                      <div className={`w-2 h-12 rounded-full ${
-                        record.status === 'Present' ? 'bg-green-500' : 'bg-red-500'
-                      }`} />
-                      <div>
-                        <p className="font-bold text-foreground">{record.course}</p>
-                        <p className="text-sm text-muted-foreground">{record.date} • {record.location}</p>
+              <div className="space-y-3 max-h-[400px] overflow-y-auto">
+                {processedAttendanceHistory.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <CalendarCheck className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                    <p>No attendance records yet</p>
+                  </div>
+                ) : (
+                  processedAttendanceHistory.map((record: any, i: number) => (
+                    <div key={record.id || i} className="flex items-center justify-between p-3 border rounded-lg bg-card hover:bg-accent/5 transition-colors" data-testid={`attendance-record-${record.id}`}>
+                      <div className="flex items-center gap-4">
+                        <div className={`w-2 h-12 rounded-full ${
+                          record.status === 'present' ? 'bg-green-500' : 'bg-red-500'
+                        }`} />
+                        <div>
+                          <p className="font-bold text-foreground">{record.courseCode} - {record.courseName}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {formatAttendanceTime(record.markedAt)}
+                            {record.building && record.room && ` • ${record.building} ${record.room}`}
+                          </p>
+                        </div>
+                      </div>
+                      <div className={`px-3 py-1 rounded-full text-xs font-bold ${
+                        record.status === 'present' 
+                          ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
+                          : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                      }`}>
+                        {record.status === 'present' ? 'Present' : 'Absent'}
                       </div>
                     </div>
-                    <div className={`px-3 py-1 rounded-full text-xs font-bold ${
-                      record.status === 'Present' 
-                        ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
-                        : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                    }`}>
-                      {record.status}
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </CardContent>
           </Card>
