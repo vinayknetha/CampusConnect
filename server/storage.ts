@@ -150,6 +150,7 @@ export interface IStorage {
   closeSession(sessionId: string): Promise<AttendanceSession | undefined>;
   isStudentEnrolled(courseId: string, studentId: string): Promise<boolean>;
   hasStudentMarkedAttendance(courseId: string, studentId: string, date: Date): Promise<boolean>;
+  hasStudentMarkedAttendanceForSession(courseId: string, studentId: string, sessionId: string): Promise<boolean>;
   
   // Emergency Alerts
   getAllAlerts(): Promise<EmergencyAlert[]>;
@@ -633,6 +634,21 @@ export class DbStorage implements IStorage {
           eq(schema.attendanceRecords.studentId, studentId),
           sql`${schema.attendanceRecords.markedAt} >= ${startOfDay}`,
           sql`${schema.attendanceRecords.markedAt} <= ${endOfDay}`
+        )
+      )
+      .limit(1);
+    return result.length > 0;
+  }
+
+  async hasStudentMarkedAttendanceForSession(courseId: string, studentId: string, sessionId: string): Promise<boolean> {
+    const result = await db
+      .select()
+      .from(schema.attendanceRecords)
+      .where(
+        and(
+          eq(schema.attendanceRecords.courseId, courseId),
+          eq(schema.attendanceRecords.studentId, studentId),
+          eq(schema.attendanceRecords.sessionId, sessionId)
         )
       )
       .limit(1);
