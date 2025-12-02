@@ -217,22 +217,6 @@ export async function registerRoutes(
     }
   });
 
-  // Courses API Routes
-  app.get("/api/courses", async (req, res) => {
-    try {
-      const { facultyId } = req.query;
-      if (facultyId && typeof facultyId === 'string') {
-        const courses = await storage.getCoursesByFaculty(facultyId);
-        return res.json(courses);
-      }
-      const courses = await storage.getAllCourses();
-      res.json(courses);
-    } catch (error) {
-      console.error("Error fetching courses:", error);
-      res.status(500).json({ error: "Failed to fetch courses" });
-    }
-  });
-
   // Emergency Alerts API Routes
   app.get("/api/alerts", async (req, res) => {
     try {
