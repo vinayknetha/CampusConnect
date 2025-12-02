@@ -1408,13 +1408,20 @@ export default function Attendance() {
                                   )}
                                 </div>
                                 <div>
-                                  <div className="text-sm font-medium">
-                                    {recordDate.toLocaleDateString('en-US', { 
-                                      weekday: 'long', 
-                                      month: 'short', 
-                                      day: 'numeric',
-                                      year: 'numeric'
-                                    })}
+                                  <div className="text-sm font-medium flex items-center gap-2">
+                                    <span>
+                                      {recordDate.toLocaleDateString('en-US', { 
+                                        weekday: 'long', 
+                                        month: 'short', 
+                                        day: 'numeric',
+                                        year: 'numeric'
+                                      })}
+                                    </span>
+                                    {record.sessionStartTime && record.sessionEndTime && (
+                                      <span className="px-2 py-0.5 bg-muted rounded text-xs font-normal">
+                                        {record.sessionStartTime} - {record.sessionEndTime}
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="text-xs text-muted-foreground">
                                     Marked at {recordDate.toLocaleTimeString('en-US', { 

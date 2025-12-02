@@ -463,7 +463,20 @@ export async function registerRoutes(
         return res.json(records);
       }
       if (studentId) {
-        const records = await storage.getAttendanceByStudent(studentId as string);
+        let records = await storage.getAttendanceByStudent(studentId as string);
+        // Filter by date if provided
+        if (date) {
+          const targetDate = new Date(date as string);
+          const startOfDay = new Date(targetDate);
+          startOfDay.setHours(0, 0, 0, 0);
+          const endOfDay = new Date(targetDate);
+          endOfDay.setHours(23, 59, 59, 999);
+          
+          records = records.filter(r => {
+            const markedAt = new Date(r.markedAt);
+            return markedAt >= startOfDay && markedAt <= endOfDay;
+          });
+        }
         return res.json(records);
       }
       res.status(400).json({ error: "Course ID or Student ID is required" });
