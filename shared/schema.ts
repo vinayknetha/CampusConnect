@@ -3,6 +3,7 @@ import { pgTable, text, varchar, timestamp, boolean, integer } from "drizzle-orm
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Valid Roles: 'super_admin', 'dept_admin', 'faculty', 'staff', 'student'
 // Users Table with Multi-Role Support and Hierarchy
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

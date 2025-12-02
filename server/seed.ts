@@ -11,7 +11,6 @@ const db = drizzle(pool, { schema });
 async function seed() {
   console.log('Seeding database...');
 
-  // Clear existing data
   await db.delete(schema.announcementTargets);
   await db.delete(schema.announcements);
   await db.delete(schema.courseEnrollments);
@@ -20,8 +19,8 @@ async function seed() {
   await db.delete(schema.departments);
   await db.delete(schema.users);
 
-  // Create Super Admin
-  const [superAdmin] = await db.insert(schema.users).values({
+  // Create Multiple Super Admins
+  const [superAdmin1] = await db.insert(schema.users).values({
     name: 'Dr. Sarah Conner',
     email: 'sarah@campus.one',
     password: 'password123',
@@ -30,7 +29,28 @@ async function seed() {
     title: 'Dean of Technology',
     isActive: true,
   }).returning();
-  console.log('Created Super Admin:', superAdmin.name);
+
+  const [superAdmin2] = await db.insert(schema.users).values({
+    name: 'Prof. James Mitchell',
+    email: 'james@campus.one',
+    password: 'password123',
+    roles: ['super_admin'],
+    avatar: 'https://i.pravatar.cc/150?u=20',
+    title: 'Vice Chancellor',
+    isActive: true,
+  }).returning();
+
+  const [superAdmin3] = await db.insert(schema.users).values({
+    name: 'Dr. Maria Rodriguez',
+    email: 'maria@campus.one',
+    password: 'password123',
+    roles: ['super_admin'],
+    avatar: 'https://i.pravatar.cc/150?u=21',
+    title: 'Registrar General',
+    isActive: true,
+  }).returning();
+
+  console.log('Created Super Admins:', superAdmin1.name, superAdmin2.name, superAdmin3.name);
 
   // Create Departments
   const [csDept] = await db.insert(schema.departments).values({
@@ -62,7 +82,7 @@ async function seed() {
     avatar: 'https://i.pravatar.cc/150?u=3',
     title: 'Head of Computer Science',
     dept: 'Computer Science',
-    reportsTo: superAdmin.id,
+    reportsTo: superAdmin1.id,
     isActive: true,
   }).returning();
 
@@ -74,7 +94,7 @@ async function seed() {
     avatar: 'https://i.pravatar.cc/150?u=9',
     title: 'Head of History',
     dept: 'History',
-    reportsTo: superAdmin.id,
+    reportsTo: superAdmin1.id,
     isActive: true,
   }).returning();
 
@@ -86,11 +106,78 @@ async function seed() {
     avatar: 'https://i.pravatar.cc/150?u=10',
     title: 'Head of Mathematics',
     dept: 'Mathematics',
-    reportsTo: superAdmin.id,
+    reportsTo: superAdmin2.id,
     isActive: true,
   }).returning();
 
   console.log('Created Dept Admins:', csDeptAdmin.name, histDeptAdmin.name, mathDeptAdmin.name);
+
+  // Create Staff (report to Dept Admins)
+  const csStaff = await db.insert(schema.users).values([
+    {
+      name: 'Jennifer Martinez',
+      email: 'jennifer@cs.campus.one',
+      password: 'password123',
+      roles: ['staff'],
+      avatar: 'https://i.pravatar.cc/150?u=30',
+      title: 'Department Coordinator',
+      dept: 'Computer Science',
+      reportsTo: csDeptAdmin.id,
+      isActive: true,
+    },
+    {
+      name: 'Michael Chen',
+      email: 'mchen@cs.campus.one',
+      password: 'password123',
+      roles: ['staff'],
+      avatar: 'https://i.pravatar.cc/150?u=31',
+      title: 'Lab Administrator',
+      dept: 'Computer Science',
+      reportsTo: csDeptAdmin.id,
+      isActive: true,
+    },
+  ]).returning();
+
+  const histStaff = await db.insert(schema.users).values([
+    {
+      name: 'Patricia Williams',
+      email: 'patricia@hist.campus.one',
+      password: 'password123',
+      roles: ['staff'],
+      avatar: 'https://i.pravatar.cc/150?u=32',
+      title: 'Archives Manager',
+      dept: 'History',
+      reportsTo: histDeptAdmin.id,
+      isActive: true,
+    },
+  ]).returning();
+
+  const mathStaff = await db.insert(schema.users).values([
+    {
+      name: 'Robert Davis',
+      email: 'robert.d@math.campus.one',
+      password: 'password123',
+      roles: ['staff'],
+      avatar: 'https://i.pravatar.cc/150?u=33',
+      title: 'Department Secretary',
+      dept: 'Mathematics',
+      reportsTo: mathDeptAdmin.id,
+      isActive: true,
+    },
+    {
+      name: 'Susan Thompson',
+      email: 'susan@math.campus.one',
+      password: 'password123',
+      roles: ['staff'],
+      avatar: 'https://i.pravatar.cc/150?u=34',
+      title: 'Research Coordinator',
+      dept: 'Mathematics',
+      reportsTo: mathDeptAdmin.id,
+      isActive: true,
+    },
+  ]).returning();
+
+  console.log('Created Staff:', csStaff.length + histStaff.length + mathStaff.length, 'total');
 
   // Create CS Faculty (report to CS Dept Admin)
   const [csFaculty1] = await db.insert(schema.users).values({
@@ -322,7 +409,7 @@ async function seed() {
     title: 'Welcome to Fall Semester 2024',
     content: 'Welcome back everyone! This semester brings exciting new courses and opportunities. Please check your schedules and reach out to your advisors if you have any questions.',
     severity: 'info',
-    createdBy: superAdmin.id,
+    createdBy: superAdmin1.id,
     isActive: true,
   }).returning();
 
@@ -335,7 +422,7 @@ async function seed() {
     title: 'Emergency Drill Scheduled',
     content: 'A campus-wide emergency drill will be conducted on Friday at 11:00 AM. All students and staff must participate and follow evacuation protocols.',
     severity: 'emergency',
-    createdBy: superAdmin.id,
+    createdBy: superAdmin2.id,
     isActive: true,
   }).returning();
 
@@ -346,7 +433,7 @@ async function seed() {
 
   const [announcement3] = await db.insert(schema.announcements).values({
     title: 'CS Department Meeting',
-    content: 'All Computer Science faculty are required to attend the department meeting on Monday at 3 PM in Room 301.',
+    content: 'All Computer Science faculty and staff are required to attend the department meeting on Monday at 3 PM in Room 301.',
     severity: 'action_required',
     createdBy: csDeptAdmin.id,
     isActive: true,
@@ -359,6 +446,15 @@ async function seed() {
   });
 
   console.log('Created Sample Announcements');
+
+  console.log('\n=== SEED SUMMARY ===');
+  console.log('Super Admins: 3');
+  console.log('Dept Admins: 3');
+  console.log('Staff: 5');
+  console.log('Faculty: 4');
+  console.log('Students: 8');
+  console.log('Total Users: 23');
+  console.log('====================\n');
 
   console.log('Seeding completed successfully!');
   await pool.end();

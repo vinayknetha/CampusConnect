@@ -19,7 +19,8 @@ import {
   Users,
   BookOpen,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Clipboard
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -62,17 +63,23 @@ const roleConfig = {
     icon: Users,
     priority: 1
   },
+  staff: { 
+    label: 'Staff', 
+    color: 'bg-teal-100 text-teal-700 border-teal-200',
+    icon: Clipboard,
+    priority: 2
+  },
   faculty: { 
     label: 'Faculty', 
     color: 'bg-amber-100 text-amber-700 border-amber-200',
     icon: BookOpen,
-    priority: 2
+    priority: 3
   },
   student: { 
     label: 'Student', 
     color: 'bg-green-100 text-green-700 border-green-200',
     icon: GraduationCap,
-    priority: 3
+    priority: 4
   },
 };
 
@@ -109,16 +116,27 @@ const OrgNode = ({ user, childrenByParent, level = 0, roleFilter }: OrgNodeProps
   const RoleIcon = roleConfig[primaryRole as keyof typeof roleConfig]?.icon || UserIcon;
 
   const getChildRoleLabel = () => {
-    if (primaryRole === 'super_admin' || primaryRole === 'dept_admin') {
-      const facultyCount = children.filter(c => c.roles.includes('faculty')).length;
-      const studentCount = children.filter(c => c.roles.includes('student')).length;
-      if (facultyCount > 0) return `${facultyCount} Faculty`;
-      if (studentCount > 0) return `${studentCount} Students`;
+    const staffCount = children.filter(c => c.roles.includes('staff')).length;
+    const facultyCount = children.filter(c => c.roles.includes('faculty')).length;
+    const studentCount = children.filter(c => c.roles.includes('student')).length;
+    
+    if (primaryRole === 'super_admin') {
+      const deptAdminCount = children.filter(c => c.roles.includes('dept_admin')).length;
+      if (deptAdminCount > 0) return `${deptAdminCount} Dept Admins`;
+      return `${children.length} Reports`;
     }
+    
+    if (primaryRole === 'dept_admin') {
+      const parts = [];
+      if (staffCount > 0) parts.push(`${staffCount} Staff`);
+      if (facultyCount > 0) parts.push(`${facultyCount} Faculty`);
+      return parts.length > 0 ? parts.join(', ') : `${children.length} Reports`;
+    }
+    
     if (primaryRole === 'faculty') {
-      const studentCount = children.filter(c => c.roles.includes('student')).length;
-      return `${studentCount} Students`;
+      return studentCount > 0 ? `${studentCount} Students` : `${children.length} Reports`;
     }
+    
     return `${children.length} Reports`;
   };
 
@@ -299,6 +317,7 @@ export default function UsersPage() {
       total: users.length,
       superAdmin: users.filter(u => u.roles.includes('super_admin')).length,
       deptAdmin: users.filter(u => u.roles.includes('dept_admin')).length,
+      staff: users.filter(u => u.roles.includes('staff')).length,
       faculty: users.filter(u => u.roles.includes('faculty')).length,
       student: users.filter(u => u.roles.includes('student')).length,
     };
@@ -343,7 +362,7 @@ export default function UsersPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
         <Card 
           className={cn("cursor-pointer hover:shadow-md transition-shadow", !roleFilter && "ring-2 ring-primary")}
           onClick={() => setRoleFilter(null)}
