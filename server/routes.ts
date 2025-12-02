@@ -608,6 +608,9 @@ export async function registerRoutes(
         startsAt: now,
         expiresAt,
         refreshInterval: 30,
+        currentRound: 1,
+        maxRounds: 3,
+        isFinalized: false,
         createdBy: facultyId,
         modifiedBy: facultyId,
       });
