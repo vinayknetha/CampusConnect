@@ -438,6 +438,18 @@ export default function Attendance() {
     enabled: isStudent && !!currentUser?.id,
   });
 
+  // Fetch student's full attendance history
+  const { data: studentAttendanceHistory = [] } = useQuery<AttendanceRecord[]>({
+    queryKey: ['student-attendance-history', currentUser?.id],
+    queryFn: async () => {
+      if (!currentUser?.id) return [];
+      const res = await fetch(`/api/attendance?studentId=${currentUser.id}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: isStudent && !!currentUser?.id,
+  });
+
   const { data: courseAttendance = [] } = useQuery<AttendanceRecord[]>({
     queryKey: ['course-attendance', selectedCourse, selectedDate],
     queryFn: async () => {
@@ -902,6 +914,26 @@ export default function Attendance() {
 
   // Student view - scan QR to mark attendance and view history
   if (isStudent) {
+    // Helper to parse schedule string like "Mon/Wed/Fri 9:00 AM - 10:00 AM"
+    const parseSchedule = (schedule?: string) => {
+      if (!schedule) return { days: 'TBA', time: 'TBA' };
+      
+      // Try to match common patterns
+      const patterns = [
+        /^([A-Za-z\/]+)\s+(.+)$/,  // "Mon/Wed/Fri 9:00 AM - 10:00 AM"
+        /^([A-Za-z\/\s]+)\s+(\d.+)$/, // "Mon Wed Fri 9:00 AM"
+      ];
+      
+      for (const pattern of patterns) {
+        const match = schedule.match(pattern);
+        if (match) {
+          return { days: match[1].trim(), time: match[2].trim() };
+        }
+      }
+      
+      return { days: schedule, time: '' };
+    };
+
     // Check which courses have active sessions
     const getAttendanceStatus = (courseId: string) => {
       const record = studentTodayAttendance.find(r => r.courseId === courseId);
@@ -919,6 +951,13 @@ export default function Attendance() {
     const myActiveSessionsCount = allActiveSessions.filter(s => 
       displayCourses.some(c => c.id === s.courseId)
     ).length;
+
+    // Get past attendance (excluding today)
+    const today = new Date().toISOString().split('T')[0];
+    const pastAttendance = studentAttendanceHistory
+      .filter(r => !r.markedAt.startsWith(today))
+      .sort((a, b) => new Date(b.markedAt).getTime() - new Date(a.markedAt).getTime())
+      .slice(0, 10); // Show last 10 records
 
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
@@ -1043,18 +1082,34 @@ export default function Attendance() {
                     >
                       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-2">
+                          <div className="flex items-center gap-3 mb-3">
                             <span className="text-lg font-bold text-primary">{course.code}</span>
                             <span className="text-lg font-semibold">{course.name}</span>
                           </div>
+                          
+                          {/* Schedule Info - Days and Time on separate lines */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+                            <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2">
+                              <Calendar className="w-4 h-4 text-primary" />
+                              <div>
+                                <div className="text-xs text-muted-foreground uppercase tracking-wide">Days</div>
+                                <div className="text-sm font-medium">{parseSchedule(course.schedule).days}</div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2">
+                              <Clock className="w-4 h-4 text-primary" />
+                              <div>
+                                <div className="text-xs text-muted-foreground uppercase tracking-wide">Time</div>
+                                <div className="text-sm font-medium">{parseSchedule(course.schedule).time || 'TBA'}</div>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          {/* Location and Faculty */}
                           <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                             <span className="flex items-center gap-1">
-                              <Clock className="w-4 h-4" />
-                              {course.schedule || 'Schedule TBA'}
-                            </span>
-                            <span className="flex items-center gap-1">
                               <Building2 className="w-4 h-4" />
-                              {course.room ? `${course.building || ''} ${course.room}` : 'Room TBA'}
+                              {course.room ? `${course.building || ''} ${course.room}`.trim() : 'Room TBA'}
                             </span>
                             {course.faculty && course.faculty.length > 0 && (
                               <span className="flex items-center gap-1">
@@ -1154,6 +1209,75 @@ export default function Attendance() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Attendance History Section */}
+        {pastAttendance.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ListChecks className="w-5 h-5 text-primary" />
+                Attendance History
+              </CardTitle>
+              <CardDescription>
+                Your recent attendance records
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {pastAttendance.map((record) => {
+                  const course = courses.find(c => c.id === record.courseId);
+                  const recordDate = new Date(record.markedAt);
+                  
+                  return (
+                    <div 
+                      key={record.id}
+                      className={cn(
+                        "flex items-center justify-between p-3 rounded-lg border",
+                        record.status === 'present' || record.status === 'late'
+                          ? "bg-green-50/50 dark:bg-green-900/10 border-green-200/50"
+                          : "bg-red-50/50 dark:bg-red-900/10 border-red-200/50"
+                      )}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className={cn(
+                          "w-10 h-10 rounded-full flex items-center justify-center",
+                          record.status === 'present' || record.status === 'late'
+                            ? "bg-green-100 dark:bg-green-900/30"
+                            : "bg-red-100 dark:bg-red-900/30"
+                        )}>
+                          {record.status === 'present' || record.status === 'late' ? (
+                            <CheckCircle2 className="w-5 h-5 text-green-600" />
+                          ) : (
+                            <XCircle className="w-5 h-5 text-red-600" />
+                          )}
+                        </div>
+                        <div>
+                          <div className="font-medium">
+                            {course?.code || 'Unknown'} - {course?.name || 'Unknown Course'}
+                          </div>
+                          <div className="text-sm text-muted-foreground">
+                            {recordDate.toLocaleDateString('en-US', { 
+                              weekday: 'short', 
+                              month: 'short', 
+                              day: 'numeric',
+                              year: 'numeric'
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                      <Badge 
+                        variant={record.status === 'present' || record.status === 'late' ? 'default' : 'destructive'}
+                        className={record.status === 'present' || record.status === 'late' ? 'bg-green-600' : ''}
+                      >
+                        {record.status === 'present' ? 'Present' : record.status === 'late' ? 'Late' : 'Absent'}
+                      </Badge>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
     );
   }
