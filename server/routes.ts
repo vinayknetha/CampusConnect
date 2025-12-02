@@ -272,6 +272,89 @@ export async function registerRoutes(
     }
   });
 
+  // Courses API Routes
+  app.get("/api/courses", async (req, res) => {
+    try {
+      const { departmentId, facultyId } = req.query;
+      
+      if (departmentId && typeof departmentId === 'string') {
+        const courses = await storage.getCoursesByDepartment(departmentId);
+        return res.json(courses);
+      }
+      
+      if (facultyId && typeof facultyId === 'string') {
+        const courses = await storage.getCoursesByFaculty(facultyId);
+        return res.json(courses);
+      }
+      
+      const courses = await storage.getAllCourses();
+      res.json(courses);
+    } catch (error) {
+      console.error("Error fetching courses:", error);
+      res.status(500).json({ error: "Failed to fetch courses" });
+    }
+  });
+
+  app.get("/api/courses/:id", async (req, res) => {
+    try {
+      const course = await storage.getCourse(req.params.id);
+      if (!course) {
+        return res.status(404).json({ error: "Course not found" });
+      }
+      res.json(course);
+    } catch (error) {
+      console.error("Error fetching course:", error);
+      res.status(500).json({ error: "Failed to fetch course" });
+    }
+  });
+
+  app.post("/api/courses", async (req, res) => {
+    try {
+      const course = await storage.createCourse(req.body);
+      res.status(201).json(course);
+    } catch (error) {
+      console.error("Error creating course:", error);
+      res.status(500).json({ error: "Failed to create course" });
+    }
+  });
+
+  app.patch("/api/courses/:id", async (req, res) => {
+    try {
+      const course = await storage.updateCourse(req.params.id, req.body);
+      if (!course) {
+        return res.status(404).json({ error: "Course not found" });
+      }
+      res.json(course);
+    } catch (error) {
+      console.error("Error updating course:", error);
+      res.status(500).json({ error: "Failed to update course" });
+    }
+  });
+
+  app.delete("/api/courses/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteCourse(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Course not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting course:", error);
+      res.status(500).json({ error: "Failed to delete course" });
+    }
+  });
+
+  // Faculty by Department
+  app.get("/api/departments/:id/faculty", async (req, res) => {
+    try {
+      const faculty = await storage.getFacultyByDepartment(req.params.id);
+      res.json(faculty);
+    } catch (error) {
+      console.error("Error fetching faculty:", error);
+      res.status(500).json({ error: "Failed to fetch faculty" });
+    }
+  });
+
   // Surveys API Routes
   app.get("/api/surveys", async (req, res) => {
     try {

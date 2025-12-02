@@ -66,8 +66,13 @@ export interface IStorage {
   getCourse(id: string): Promise<Course | undefined>;
   getAllCourses(): Promise<Course[]>;
   getCoursesByFaculty(facultyId: string): Promise<Course[]>;
+  getCoursesByDepartment(departmentId: string): Promise<Course[]>;
   createCourse(course: InsertCourse): Promise<Course>;
   updateCourse(id: string, updates: Partial<InsertCourse>): Promise<Course | undefined>;
+  deleteCourse(id: string): Promise<boolean>;
+  
+  // Faculty by Department
+  getFacultyByDepartment(departmentId: string): Promise<User[]>;
   
   // Course Enrollments
   getEnrollmentsByCourse(courseId: string): Promise<CourseEnrollment[]>;
@@ -211,6 +216,26 @@ export class DbStorage implements IStorage {
       .where(eq(schema.courses.id, id))
       .returning();
     return result[0];
+  }
+
+  async deleteCourse(id: string): Promise<boolean> {
+    const result = await db.delete(schema.courses).where(eq(schema.courses.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getCoursesByDepartment(departmentId: string): Promise<Course[]> {
+    return await db.select().from(schema.courses).where(eq(schema.courses.departmentId, departmentId));
+  }
+
+  async getFacultyByDepartment(departmentId: string): Promise<User[]> {
+    const department = await this.getDepartment(departmentId);
+    if (!department) return [];
+    
+    const allUsers = await db.select().from(schema.users).where(eq(schema.users.isActive, true));
+    return allUsers.filter(u => 
+      u.dept === department.code && 
+      u.roles.includes('faculty')
+    );
   }
 
   // Course Enrollments
