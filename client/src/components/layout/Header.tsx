@@ -339,13 +339,18 @@ export function Header() {
                 )}
               </ScrollArea>
               
-              {notifications.length > 10 && (
-                <div className="px-4 py-2 border-t bg-muted/30 text-center">
-                  <button className="text-xs text-primary hover:underline">
-                    View all notifications
-                  </button>
-                </div>
-              )}
+              <div className="px-4 py-2 border-t bg-muted/30 text-center">
+                <button 
+                  className="text-xs text-primary hover:underline"
+                  onClick={() => {
+                    setIsNotificationsOpen(false);
+                    setLocation('/notifications');
+                  }}
+                  data-testid="button-view-all-notifications"
+                >
+                  View all notifications
+                </button>
+              </div>
             </div>
           )}
         </div>

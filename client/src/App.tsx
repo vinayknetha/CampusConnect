@@ -15,6 +15,7 @@ import CourseDetail from "@/pages/CourseDetail";
 import Settings from "@/pages/Settings";
 import Calendar from "@/pages/Calendar";
 import Profile from "@/pages/Profile";
+import Notifications from "@/pages/Notifications";
 import NotFound from "@/pages/not-found";
 import { Layout } from "@/components/layout/Layout";
 
@@ -59,6 +60,9 @@ function Router() {
       </Route>
       <Route path="/profile">
         <Layout><Profile /></Layout>
+      </Route>
+      <Route path="/notifications">
+        <Layout><Notifications /></Layout>
       </Route>
 
       {/* Default Redirect */}
