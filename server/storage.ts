@@ -10,6 +10,7 @@ import type {
   InsertAttendanceRecord, AttendanceRecord,
   InsertEmergencyAlert, EmergencyAlert,
   InsertNotification, Notification,
+  InsertAnnouncement, Announcement,
 } from '@shared/schema';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL! });
@@ -59,6 +60,14 @@ export interface IStorage {
   getNotificationsByUser(userId: string): Promise<Notification[]>;
   createNotification(notification: InsertNotification): Promise<Notification>;
   markNotificationRead(id: string): Promise<Notification | undefined>;
+
+  // Announcements
+  getAllAnnouncements(): Promise<Announcement[]>;
+  getActiveAnnouncements(): Promise<Announcement[]>;
+  getAnnouncementsBySeverity(severity: string): Promise<Announcement[]>;
+  createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement>;
+  updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement | undefined>;
+  deleteAnnouncement(id: string): Promise<boolean>;
 }
 
 export class DbStorage implements IStorage {
@@ -256,6 +265,58 @@ export class DbStorage implements IStorage {
       .where(eq(schema.notifications.id, id))
       .returning();
     return result[0];
+  }
+
+  // Announcements
+  async getAllAnnouncements(): Promise<Announcement[]> {
+    return await db
+      .select()
+      .from(schema.announcements)
+      .orderBy(desc(schema.announcements.createdAt));
+  }
+
+  async getActiveAnnouncements(): Promise<Announcement[]> {
+    return await db
+      .select()
+      .from(schema.announcements)
+      .where(eq(schema.announcements.isActive, true))
+      .orderBy(desc(schema.announcements.createdAt));
+  }
+
+  async getAnnouncementsBySeverity(severity: string): Promise<Announcement[]> {
+    return await db
+      .select()
+      .from(schema.announcements)
+      .where(
+        and(
+          eq(schema.announcements.severity, severity),
+          eq(schema.announcements.isActive, true)
+        )
+      )
+      .orderBy(desc(schema.announcements.createdAt));
+  }
+
+  async createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement> {
+    const result = await db.insert(schema.announcements).values(announcement).returning();
+    return result[0];
+  }
+
+  async updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement | undefined> {
+    const result = await db
+      .update(schema.announcements)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.announcements.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteAnnouncement(id: string): Promise<boolean> {
+    const result = await db
+      .update(schema.announcements)
+      .set({ isActive: false })
+      .where(eq(schema.announcements.id, id))
+      .returning();
+    return result.length > 0;
   }
 }
 
