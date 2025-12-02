@@ -20,12 +20,12 @@ export function Sidebar() {
   const role = currentUser?.role;
 
   const links = [
-    { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['super_admin', 'org_admin', 'dept_admin', 'faculty', 'student'] },
+    { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['super_admin', 'dept_admin', 'faculty', 'student'] },
     { href: '/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['faculty', 'dept_admin'] },
     { href: '/courses', label: 'Courses', icon: BookOpen, roles: ['dept_admin', 'faculty', 'student'] },
-    { href: '/departments', label: 'Departments', icon: Building2, roles: ['super_admin', 'org_admin'] },
-    { href: '/users', label: 'Users', icon: Users, roles: ['super_admin', 'org_admin', 'dept_admin'] },
-    { href: '/emergency', label: 'Emergency Alerts', icon: ShieldAlert, roles: ['super_admin', 'org_admin'] },
+    { href: '/departments', label: 'Departments', icon: Building2, roles: ['super_admin'] },
+    { href: '/users', label: 'Users', icon: Users, roles: ['super_admin', 'dept_admin'] },
+    { href: '/emergency', label: 'Emergency Alerts', icon: ShieldAlert, roles: ['super_admin'] },
     { href: '/settings', label: 'Settings', icon: Settings, roles: ['super_admin'] },
   ];
 

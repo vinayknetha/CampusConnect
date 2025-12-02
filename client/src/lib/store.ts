@@ -3,7 +3,6 @@ import { create } from 'zustand';
 // Mock Data
 export const USERS = [
   { id: 'u1', name: 'Dr. Sarah Conner', role: 'super_admin', email: 'sarah@campus.one', avatar: 'https://i.pravatar.cc/150?u=1' },
-  { id: 'u2', name: 'Prof. John Smith', role: 'org_admin', email: 'john@campus.one', avatar: 'https://i.pravatar.cc/150?u=2' },
   { id: 'u3', name: 'Alice Johnson', role: 'dept_admin', dept: 'Computer Science', email: 'alice@cs.campus.one', avatar: 'https://i.pravatar.cc/150?u=3' },
   { id: 'u4', name: 'Dr. Robert Langdon', role: 'faculty', dept: 'History', email: 'robert@hist.campus.one', avatar: 'https://i.pravatar.cc/150?u=4' },
   { id: 'u5', name: 'Emily Blunt', role: 'student', dept: 'Computer Science', email: 'emily@student.campus.one', avatar: 'https://i.pravatar.cc/150?u=5' },
