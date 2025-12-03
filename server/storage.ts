@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/neon-serverless';
 import { Pool, neonConfig } from '@neondatabase/serverless';
-import { eq, and, or, desc, sql, inArray } from 'drizzle-orm';
+import { eq, and, or, desc, sql, inArray, gte, lte } from 'drizzle-orm';
 import * as schema from '@shared/schema';
 import ws from 'ws';
 import type {
@@ -699,10 +699,26 @@ export class DbStorage implements IStorage {
   }
 
   async resetSession(sessionId: string): Promise<AttendanceSession | undefined> {
-    // Delete all attendance records for this session (clears action values only)
+    // First get the session to find the courseId
+    const session = await this.getAttendanceSession(sessionId);
+    if (!session) return undefined;
+    
+    // Delete all attendance records for this course today (regardless of sessionId)
+    const today = new Date();
+    const startOfDay = new Date(today);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(today);
+    endOfDay.setHours(23, 59, 59, 999);
+    
     await db
       .delete(schema.attendanceRecords)
-      .where(eq(schema.attendanceRecords.sessionId, sessionId));
+      .where(
+        and(
+          eq(schema.attendanceRecords.courseId, session.courseId),
+          gte(schema.attendanceRecords.markedAt, startOfDay),
+          lte(schema.attendanceRecords.markedAt, endOfDay)
+        )
+      );
     
     // Keep round number the same, just update timestamp
     const result = await db
