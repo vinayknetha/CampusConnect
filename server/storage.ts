@@ -699,19 +699,15 @@ export class DbStorage implements IStorage {
   }
 
   async resetSession(sessionId: string): Promise<AttendanceSession | undefined> {
-    // Delete all attendance records for this session
+    // Delete all attendance records for this session (clears action values only)
     await db
       .delete(schema.attendanceRecords)
       .where(eq(schema.attendanceRecords.sessionId, sessionId));
     
-    // Reset session state back to round 1
+    // Keep round number the same, just update timestamp
     const result = await db
       .update(schema.attendanceSessions)
       .set({ 
-        currentRound: 1,
-        isFinalized: false,
-        finalizedAt: null,
-        status: 'active',
         updatedAt: new Date() 
       })
       .where(eq(schema.attendanceSessions.id, sessionId))
