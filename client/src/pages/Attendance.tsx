@@ -2102,14 +2102,17 @@ export default function Attendance() {
                             <Button 
                               variant="default" 
                               size="sm" 
-                              className="gap-2 bg-green-600 hover:bg-green-700"
+                              className={cn(
+                                "gap-2 bg-green-600 hover:bg-green-700",
+                                dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
+                              )}
                               onClick={handleMarkAllPresent}
-                              disabled={attendees.length === 0}
+                              disabled={attendees.length === 0 || dailySession?.isFinalized}
                               data-testid="button-mark-all-present-faculty"
                             >
                               <CheckCircle2 className="w-4 h-4" /> Mark All Present
                             </Button>
-                            {dailySession && dailySession.courseId === courseItem.id && (
+                            {dailySession && dailySession.courseId === courseItem.id && !dailySession.isFinalized && (
                               <Button 
                                 variant="outline" 
                                 size="sm" 
@@ -2190,9 +2193,11 @@ export default function Attendance() {
                                             "h-7 w-7 p-0",
                                             student.status === 'present' 
                                               ? "bg-green-600 hover:bg-green-700 text-white" 
-                                              : "hover:bg-green-100 hover:text-green-600"
+                                              : "hover:bg-green-100 hover:text-green-600",
+                                            dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
                                           )}
                                           onClick={() => handleMarkAttendance(student.id, 'present')}
+                                          disabled={dailySession?.isFinalized}
                                           data-testid={`button-present-${student.id}`}
                                         >
                                           <CheckCircle2 className="w-4 h-4" />
@@ -2204,9 +2209,11 @@ export default function Attendance() {
                                             "h-7 w-7 p-0",
                                             student.status === 'absent' 
                                               ? "bg-red-600 hover:bg-red-700 text-white" 
-                                              : "hover:bg-red-100 hover:text-red-600"
+                                              : "hover:bg-red-100 hover:text-red-600",
+                                            dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
                                           )}
                                           onClick={() => handleMarkAttendance(student.id, 'absent')}
+                                          disabled={dailySession?.isFinalized}
                                           data-testid={`button-absent-${student.id}`}
                                         >
                                           <XCircle className="w-4 h-4" />
