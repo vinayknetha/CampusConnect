@@ -2278,19 +2278,28 @@ export default function Attendance() {
                               <TableHeader>
                                 <TableRow>
                                   <TableHead>Student</TableHead>
-                                  {/* Show columns for submitted rounds */}
-                                  {submittedRounds.map((round) => (
+                                  {/* Show Round columns only after finalization */}
+                                  {dailySession?.isFinalized && submittedRounds.map((round) => (
                                     <TableHead key={round.id} className="text-center">
                                       Round {round.roundNumber}
                                     </TableHead>
                                   ))}
                                   <TableHead>Status</TableHead>
-                                  <TableHead>Attending</TableHead>
-                                  <TableHead className="text-right">Actions</TableHead>
+                                  {/* Hide Attending and Actions columns after all rounds submitted but not finalized */}
+                                  {!((dailySession?.currentRound || 1) > (dailySession?.maxRounds || 3) && !dailySession?.isFinalized) && (
+                                    <>
+                                      <TableHead>Attending</TableHead>
+                                      <TableHead className="text-right">Actions</TableHead>
+                                    </>
+                                  )}
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
-                                {attendees.map((student) => (
+                                {attendees.map((student) => {
+                                  // Determine if all rounds are complete (ready for finalization)
+                                  const allRoundsComplete = (dailySession?.currentRound || 1) > (dailySession?.maxRounds || 3);
+                                  
+                                  return (
                                   <TableRow key={student.id} data-testid={`row-student-${student.id}`}>
                                     <TableCell className="font-medium">
                                       <div className="flex items-center gap-3">
@@ -2306,8 +2315,8 @@ export default function Attendance() {
                                         <span className="text-sm">{student.name}</span>
                                       </div>
                                     </TableCell>
-                                    {/* Round columns showing submitted attendance */}
-                                    {submittedRounds.map((round) => {
+                                    {/* Round columns showing submitted attendance - only after finalization */}
+                                    {dailySession?.isFinalized && submittedRounds.map((round) => {
                                       const roundData = roundAttendanceData[round.roundNumber.toString()];
                                       const status = roundData?.[student.id];
                                       return (
@@ -2331,64 +2340,77 @@ export default function Attendance() {
                                       );
                                     })}
                                     <TableCell>
-                                      <span className={cn(
-                                        "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium capitalize",
-                                        student.status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-                                        student.status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-                                        student.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
-                                      )}>
-                                        {student.status}
-                                      </span>
+                                      {/* Show "Final" status when all rounds complete but not finalized yet */}
+                                      {allRoundsComplete && !dailySession?.isFinalized ? (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
+                                          <CheckCircle2 className="w-3 h-3" /> Final
+                                        </span>
+                                      ) : (
+                                        <span className={cn(
+                                          "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium capitalize",
+                                          student.status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                                          student.status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+                                          student.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
+                                        )}>
+                                          {dailySession?.isFinalized ? 'Completed' : student.status}
+                                        </span>
+                                      )}
                                     </TableCell>
-                                    <TableCell>
-                                      <span className={cn(
-                                        "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium",
-                                        student.studentIntent === 'attending' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-                                        student.studentIntent === 'not_attending' && "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
-                                        student.studentIntent === 'undecided' && "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
-                                      )}>
-                                        {student.studentIntent === 'attending' ? 'Yes' : 
-                                         student.studentIntent === 'not_attending' ? 'Maybe Not' : '—'}
-                                      </span>
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                      <div className="flex items-center justify-end gap-1">
-                                        <Button 
-                                          size="sm" 
-                                          variant={student.status === 'present' ? 'default' : 'ghost'}
-                                          className={cn(
-                                            "h-7 w-7 p-0",
-                                            student.status === 'present' 
-                                              ? "bg-green-600 hover:bg-green-700 text-white" 
-                                              : "hover:bg-green-100 hover:text-green-600",
-                                            dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
-                                          )}
-                                          onClick={() => handleMarkAttendance(student.id, 'present')}
-                                          disabled={dailySession?.isFinalized}
-                                          data-testid={`button-present-${student.id}`}
-                                        >
-                                          <CheckCircle2 className="w-4 h-4" />
-                                        </Button>
-                                        <Button 
-                                          size="sm" 
-                                          variant={student.status === 'absent' ? 'default' : 'ghost'}
-                                          className={cn(
-                                            "h-7 w-7 p-0",
-                                            student.status === 'absent' 
-                                              ? "bg-red-600 hover:bg-red-700 text-white" 
-                                              : "hover:bg-red-100 hover:text-red-600",
-                                            dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
-                                          )}
-                                          onClick={() => handleMarkAttendance(student.id, 'absent')}
-                                          disabled={dailySession?.isFinalized}
-                                          data-testid={`button-absent-${student.id}`}
-                                        >
-                                          <XCircle className="w-4 h-4" />
-                                        </Button>
-                                      </div>
-                                    </TableCell>
+                                    {/* Hide Attending and Actions cells after all rounds submitted but not finalized */}
+                                    {!(allRoundsComplete && !dailySession?.isFinalized) && (
+                                      <>
+                                        <TableCell>
+                                          <span className={cn(
+                                            "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium",
+                                            student.studentIntent === 'attending' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                                            student.studentIntent === 'not_attending' && "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
+                                            student.studentIntent === 'undecided' && "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
+                                          )}>
+                                            {student.studentIntent === 'attending' ? 'Yes' : 
+                                             student.studentIntent === 'not_attending' ? 'Maybe Not' : '—'}
+                                          </span>
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                          <div className="flex items-center justify-end gap-1">
+                                            <Button 
+                                              size="sm" 
+                                              variant={student.status === 'present' ? 'default' : 'ghost'}
+                                              className={cn(
+                                                "h-7 w-7 p-0",
+                                                student.status === 'present' 
+                                                  ? "bg-green-600 hover:bg-green-700 text-white" 
+                                                  : "hover:bg-green-100 hover:text-green-600",
+                                                dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
+                                              )}
+                                              onClick={() => handleMarkAttendance(student.id, 'present')}
+                                              disabled={dailySession?.isFinalized}
+                                              data-testid={`button-present-${student.id}`}
+                                            >
+                                              <CheckCircle2 className="w-4 h-4" />
+                                            </Button>
+                                            <Button 
+                                              size="sm" 
+                                              variant={student.status === 'absent' ? 'default' : 'ghost'}
+                                              className={cn(
+                                                "h-7 w-7 p-0",
+                                                student.status === 'absent' 
+                                                  ? "bg-red-600 hover:bg-red-700 text-white" 
+                                                  : "hover:bg-red-100 hover:text-red-600",
+                                                dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
+                                              )}
+                                              onClick={() => handleMarkAttendance(student.id, 'absent')}
+                                              disabled={dailySession?.isFinalized}
+                                              data-testid={`button-absent-${student.id}`}
+                                            >
+                                              <XCircle className="w-4 h-4" />
+                                            </Button>
+                                          </div>
+                                        </TableCell>
+                                      </>
+                                    )}
                                   </TableRow>
-                                ))}
+                                  );
+                                })}
                               </TableBody>
                             </Table>
                           )}
