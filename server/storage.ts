@@ -152,6 +152,7 @@ export interface IStorage {
   closeSession(sessionId: string): Promise<AttendanceSession | undefined>;
   advanceSessionRound(sessionId: string): Promise<AttendanceSession | undefined>;
   finalizeSession(sessionId: string): Promise<AttendanceSession | undefined>;
+  resetSession(sessionId: string): Promise<AttendanceSession | undefined>;
   getAttendanceBySessionGroupedByRound(sessionId: string): Promise<{ round: number; records: AttendanceRecord[] }[]>;
   isStudentEnrolled(courseId: string, studentId: string): Promise<boolean>;
   hasStudentMarkedAttendance(courseId: string, studentId: string, date: Date): Promise<boolean>;
@@ -690,6 +691,21 @@ export class DbStorage implements IStorage {
         isFinalized: true, 
         finalizedAt: new Date(),
         status: 'finalized',
+        updatedAt: new Date() 
+      })
+      .where(eq(schema.attendanceSessions.id, sessionId))
+      .returning();
+    return result[0];
+  }
+
+  async resetSession(sessionId: string): Promise<AttendanceSession | undefined> {
+    const result = await db
+      .update(schema.attendanceSessions)
+      .set({ 
+        currentRound: 1,
+        isFinalized: false,
+        finalizedAt: null,
+        status: 'active',
         updatedAt: new Date() 
       })
       .where(eq(schema.attendanceSessions.id, sessionId))

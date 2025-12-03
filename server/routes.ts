@@ -752,6 +752,24 @@ export async function registerRoutes(
       res.status(500).json({ error: "Failed to finalize session" });
     }
   });
+
+  // Reset session (back to round 1, un-finalize)
+  app.post("/api/attendance/sessions/:sessionId/reset", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      
+      const session = await storage.getAttendanceSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found" });
+      }
+      
+      const resetSession = await storage.resetSession(sessionId);
+      res.json(resetSession);
+    } catch (error) {
+      console.error("Error resetting session:", error);
+      res.status(500).json({ error: "Failed to reset session" });
+    }
+  });
   
   // Get attendance records grouped by marking round for a session
   app.get("/api/attendance/sessions/:sessionId/rounds", async (req, res) => {

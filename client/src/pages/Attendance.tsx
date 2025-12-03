@@ -266,6 +266,30 @@ export default function Attendance() {
     }
   });
 
+  // Reset session mutation (back to round 1)
+  const resetSessionMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const res = await fetch(`/api/attendance/sessions/${sessionId}/reset`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || 'Failed to reset session');
+      }
+      return res.json();
+    },
+    onSuccess: (session: AttendanceSession) => {
+      setDailySession(session);
+      if (activeSession?.id === session.id) {
+        setActiveSession(session);
+      }
+      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
+    },
+    onError: (error: Error) => {
+      setSessionError(error.message);
+    }
+  });
+
   // Scan QR mutation (Student)
   const scanAttendanceMutation = useMutation({
     mutationFn: async (token: string) => {
@@ -2083,14 +2107,18 @@ export default function Attendance() {
                             >
                               <CheckCircle2 className="w-4 h-4" /> Mark All Present
                             </Button>
-                            <Button 
-                              variant="outline" 
-                              size="sm" 
-                              className="gap-2"
-                              onClick={() => queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] })}
-                            >
-                              <RefreshCw className="w-4 h-4" /> Sync
-                            </Button>
+                            {dailySession && dailySession.courseId === courseItem.id && (
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="gap-2"
+                                onClick={() => resetSessionMutation.mutate(dailySession.id)}
+                                disabled={resetSessionMutation.isPending}
+                                data-testid="button-reset-session"
+                              >
+                                <RefreshCw className="w-4 h-4" /> Reset
+                              </Button>
+                            )}
                           </div>
 
                           {loadingStudents ? (
