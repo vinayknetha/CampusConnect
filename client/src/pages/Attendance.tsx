@@ -266,7 +266,7 @@ export default function Attendance() {
     }
   });
 
-  // Reset session mutation (back to round 1)
+  // Reset session mutation (back to round 1, clears all attendance records)
   const resetSessionMutation = useMutation({
     mutationFn: async (sessionId: string) => {
       const res = await fetch(`/api/attendance/sessions/${sessionId}/reset`, {
@@ -283,7 +283,9 @@ export default function Attendance() {
       if (activeSession?.id === session.id) {
         setActiveSession(session);
       }
+      // Refresh attendance data and enrollments to show cleared statuses
       queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
+      queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] });
     },
     onError: (error: Error) => {
       setSessionError(error.message);
