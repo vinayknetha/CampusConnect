@@ -1914,7 +1914,7 @@ export default function Attendance() {
                             </div>
                           </div>
                           
-                          <div className="flex items-center justify-end gap-2 mb-4">
+                          <div className="flex items-center justify-end mb-4">
                             <Button 
                               variant="default" 
                               size="sm" 
@@ -1924,14 +1924,6 @@ export default function Attendance() {
                               data-testid="button-mark-all-present-faculty"
                             >
                               <CheckCircle2 className="w-4 h-4" /> Mark All Present
-                            </Button>
-                            <Button 
-                              variant="outline" 
-                              size="sm" 
-                              className="gap-2"
-                              onClick={() => queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] })}
-                            >
-                              <RefreshCw className="w-4 h-4" /> Sync
                             </Button>
                           </div>
 
