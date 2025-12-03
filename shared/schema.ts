@@ -166,7 +166,6 @@ export const attendanceRecords = pgTable("attendance_records", {
   studentId: varchar("student_id").references(() => users.id, { onDelete: 'cascade' }).notNull(),
   sessionId: varchar("session_id"), // References attendance_sessions.id
   status: text("status").notNull(), // 'present', 'absent', 'late', 'pending'
-  markingRound: integer("marking_round").default(1), // 1, 2, or 3 for multi-round marking
   markedAt: timestamp("marked_at").defaultNow().notNull(),
   markedBy: varchar("marked_by").references(() => users.id),
   method: text("method"), // 'qr', 'geofence', 'manual', 'facial', 'swipe'
@@ -198,11 +197,7 @@ export const attendanceSessions = pgTable("attendance_sessions", {
   courseId: varchar("course_id").references(() => courses.id, { onDelete: 'cascade' }).notNull(),
   facultyId: varchar("faculty_id").references(() => users.id).notNull(),
   token: text("token").notNull().unique(),
-  status: text("status").notNull().default('active'), // 'active', 'expired', 'closed', 'finalized'
-  currentRound: integer("current_round").default(1), // Current marking round (1, 2, or 3)
-  maxRounds: integer("max_rounds").default(3), // Maximum allowed rounds for session
-  isFinalized: boolean("is_finalized").default(false), // Whether marking is finalized
-  finalizedAt: timestamp("finalized_at"), // When the session was finalized
+  status: text("status").notNull().default('active'), // 'active', 'expired', 'closed'
   startsAt: timestamp("starts_at").defaultNow().notNull(),
   expiresAt: timestamp("expires_at").notNull(),
   refreshInterval: integer("refresh_interval").default(30), // seconds
@@ -221,32 +216,6 @@ export const insertAttendanceSessionSchema = createInsertSchema(attendanceSessio
 
 export type InsertAttendanceSession = z.infer<typeof insertAttendanceSessionSchema>;
 export type AttendanceSession = typeof attendanceSessions.$inferSelect;
-
-// Attendance Rounds Table - Track when each marking round was submitted
-export const attendanceRounds = pgTable("attendance_rounds", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  sessionId: varchar("session_id").references(() => attendanceSessions.id, { onDelete: 'cascade' }).notNull(),
-  roundNumber: integer("round_number").notNull(),
-  submittedAt: timestamp("submitted_at").defaultNow().notNull(),
-  submittedBy: varchar("submitted_by").references(() => users.id).notNull(),
-  presentCount: integer("present_count").default(0),
-  absentCount: integer("absent_count").default(0),
-  // Audit columns
-  createdBy: varchar("created_by").references(() => users.id),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  modifiedBy: varchar("modified_by").references(() => users.id),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
-
-export const insertAttendanceRoundSchema = createInsertSchema(attendanceRounds).omit({
-  id: true,
-  submittedAt: true,
-  createdAt: true,
-  updatedAt: true,
-});
-
-export type InsertAttendanceRound = z.infer<typeof insertAttendanceRoundSchema>;
-export type AttendanceRound = typeof attendanceRounds.$inferSelect;
 
 // Emergency Alerts Table
 export const emergencyAlerts = pgTable("emergency_alerts", {

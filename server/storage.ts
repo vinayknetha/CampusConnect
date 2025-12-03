@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/neon-serverless';
 import { Pool, neonConfig } from '@neondatabase/serverless';
-import { eq, and, or, desc, sql, inArray, gte, lte } from 'drizzle-orm';
+import { eq, and, or, desc, sql, inArray } from 'drizzle-orm';
 import * as schema from '@shared/schema';
 import ws from 'ws';
 import type {
@@ -12,7 +12,6 @@ import type {
   InsertCourseMeeting, CourseMeeting,
   InsertAttendanceRecord, AttendanceRecord,
   InsertAttendanceSession, AttendanceSession,
-  InsertAttendanceRound, AttendanceRound,
   InsertEmergencyAlert, EmergencyAlert,
   InsertNotification, Notification,
   InsertAnnouncement, Announcement,
@@ -144,19 +143,11 @@ export interface IStorage {
   
   // Attendance Sessions (QR-based)
   createAttendanceSession(session: InsertAttendanceSession): Promise<AttendanceSession>;
-  getAttendanceSession(sessionId: string): Promise<AttendanceSession | undefined>;
   getActiveSessionForCourse(courseId: string): Promise<AttendanceSession | undefined>;
-  getOrCreateDailySession(courseId: string, facultyId: string): Promise<AttendanceSession>;
   getAllActiveSessions(): Promise<AttendanceSession[]>;
   getSessionByToken(token: string): Promise<AttendanceSession | undefined>;
   updateSessionToken(sessionId: string, newToken: string, newExpiry: Date): Promise<AttendanceSession | undefined>;
   closeSession(sessionId: string): Promise<AttendanceSession | undefined>;
-  advanceSessionRound(sessionId: string): Promise<AttendanceSession | undefined>;
-  finalizeSession(sessionId: string): Promise<AttendanceSession | undefined>;
-  resetSession(sessionId: string): Promise<AttendanceSession | undefined>;
-  submitRound(sessionId: string, userId: string, presentCount: number, absentCount: number): Promise<{ session: AttendanceSession; round: AttendanceRound } | undefined>;
-  getSessionRounds(sessionId: string): Promise<AttendanceRound[]>;
-  getAttendanceBySessionGroupedByRound(sessionId: string): Promise<{ round: number; records: AttendanceRecord[] }[]>;
   isStudentEnrolled(courseId: string, studentId: string): Promise<boolean>;
   hasStudentMarkedAttendance(courseId: string, studentId: string, date: Date): Promise<boolean>;
   hasStudentMarkedAttendanceForSession(courseId: string, studentId: string, sessionId: string): Promise<boolean>;
@@ -574,50 +565,6 @@ export class DbStorage implements IStorage {
     return result[0];
   }
 
-  async getOrCreateDailySession(courseId: string, facultyId: string): Promise<AttendanceSession> {
-    const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
-    
-    const existingSession = await db
-      .select()
-      .from(schema.attendanceSessions)
-      .where(
-        and(
-          eq(schema.attendanceSessions.courseId, courseId),
-          sql`${schema.attendanceSessions.startsAt} >= ${startOfDay}`,
-          sql`${schema.attendanceSessions.startsAt} < ${endOfDay}`
-        )
-      )
-      .orderBy(desc(schema.attendanceSessions.createdAt))
-      .limit(1);
-    
-    if (existingSession[0]) {
-      return existingSession[0];
-    }
-    
-    const expiresAt = new Date(endOfDay.getTime());
-    const dateStr = now.toISOString().split('T')[0].replace(/-/g, '');
-    const uniqueToken = `daily_${courseId.slice(0, 8)}_${dateStr}_${Date.now()}`;
-    
-    const session = await this.createAttendanceSession({
-      courseId,
-      facultyId,
-      token: uniqueToken,
-      status: 'active',
-      startsAt: now,
-      expiresAt,
-      refreshInterval: 30,
-      currentRound: 1,
-      maxRounds: 3,
-      isFinalized: false,
-      createdBy: facultyId,
-      modifiedBy: facultyId,
-    });
-    
-    return session;
-  }
-
   async getAllActiveSessions(): Promise<AttendanceSession[]> {
     const now = new Date();
     return await db
@@ -656,158 +603,6 @@ export class DbStorage implements IStorage {
       .where(eq(schema.attendanceSessions.id, sessionId))
       .returning();
     return result[0];
-  }
-
-  async getAttendanceSession(sessionId: string): Promise<AttendanceSession | undefined> {
-    const result = await db
-      .select()
-      .from(schema.attendanceSessions)
-      .where(eq(schema.attendanceSessions.id, sessionId))
-      .limit(1);
-    return result[0];
-  }
-
-  async advanceSessionRound(sessionId: string): Promise<AttendanceSession | undefined> {
-    const session = await this.getAttendanceSession(sessionId);
-    if (!session) return undefined;
-    
-    const currentRound = session.currentRound || 1;
-    const maxRounds = session.maxRounds || 3;
-    
-    if (currentRound >= maxRounds) return session;
-    
-    const result = await db
-      .update(schema.attendanceSessions)
-      .set({ 
-        currentRound: currentRound + 1,
-        updatedAt: new Date() 
-      })
-      .where(eq(schema.attendanceSessions.id, sessionId))
-      .returning();
-    return result[0];
-  }
-
-  async finalizeSession(sessionId: string): Promise<AttendanceSession | undefined> {
-    const result = await db
-      .update(schema.attendanceSessions)
-      .set({ 
-        isFinalized: true, 
-        finalizedAt: new Date(),
-        status: 'finalized',
-        updatedAt: new Date() 
-      })
-      .where(eq(schema.attendanceSessions.id, sessionId))
-      .returning();
-    return result[0];
-  }
-
-  async resetSession(sessionId: string): Promise<AttendanceSession | undefined> {
-    // First get the session to find the courseId
-    const session = await this.getAttendanceSession(sessionId);
-    if (!session) return undefined;
-    
-    // Don't allow reset on finalized sessions
-    if (session.isFinalized) {
-      return session;
-    }
-    
-    // Delete all attendance records for this course today (regardless of sessionId)
-    const today = new Date();
-    const startOfDay = new Date(today);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(today);
-    endOfDay.setHours(23, 59, 59, 999);
-    
-    await db
-      .delete(schema.attendanceRecords)
-      .where(
-        and(
-          eq(schema.attendanceRecords.courseId, session.courseId),
-          gte(schema.attendanceRecords.markedAt, startOfDay),
-          lte(schema.attendanceRecords.markedAt, endOfDay)
-        )
-      );
-    
-    // Keep round number the same, just update timestamp
-    const result = await db
-      .update(schema.attendanceSessions)
-      .set({ 
-        updatedAt: new Date() 
-      })
-      .where(eq(schema.attendanceSessions.id, sessionId))
-      .returning();
-    return result[0];
-  }
-
-  async submitRound(sessionId: string, userId: string, presentCount: number, absentCount: number): Promise<{ session: AttendanceSession; round: AttendanceRound } | undefined> {
-    const session = await this.getAttendanceSession(sessionId);
-    if (!session) return undefined;
-    
-    // Don't allow submit on finalized sessions
-    if (session.isFinalized) return undefined;
-    
-    const currentRound = session.currentRound || 1;
-    
-    // Create round record with submission timestamp
-    const roundResult = await db
-      .insert(schema.attendanceRounds)
-      .values({
-        sessionId,
-        roundNumber: currentRound,
-        submittedBy: userId,
-        presentCount,
-        absentCount,
-        createdBy: userId,
-      })
-      .returning();
-    
-    // Advance to next round if not at max
-    const maxRounds = session.maxRounds || 3;
-    let updatedSession = session;
-    
-    if (currentRound < maxRounds) {
-      const sessionResult = await db
-        .update(schema.attendanceSessions)
-        .set({ 
-          currentRound: currentRound + 1,
-          updatedAt: new Date() 
-        })
-        .where(eq(schema.attendanceSessions.id, sessionId))
-        .returning();
-      updatedSession = sessionResult[0];
-    }
-    
-    return { session: updatedSession, round: roundResult[0] };
-  }
-
-  async getSessionRounds(sessionId: string): Promise<AttendanceRound[]> {
-    const result = await db
-      .select()
-      .from(schema.attendanceRounds)
-      .where(eq(schema.attendanceRounds.sessionId, sessionId))
-      .orderBy(schema.attendanceRounds.roundNumber);
-    return result;
-  }
-
-  async getAttendanceBySessionGroupedByRound(sessionId: string): Promise<{ round: number; records: AttendanceRecord[] }[]> {
-    const records = await db
-      .select()
-      .from(schema.attendanceRecords)
-      .where(eq(schema.attendanceRecords.sessionId, sessionId))
-      .orderBy(schema.attendanceRecords.markingRound, desc(schema.attendanceRecords.markedAt));
-    
-    const grouped = new Map<number, AttendanceRecord[]>();
-    for (const record of records) {
-      const round = record.markingRound || 1;
-      if (!grouped.has(round)) {
-        grouped.set(round, []);
-      }
-      grouped.get(round)!.push(record);
-    }
-    
-    return Array.from(grouped.entries())
-      .map(([round, records]) => ({ round, records }))
-      .sort((a, b) => a.round - b.round);
   }
 
   async isStudentEnrolled(courseId: string, studentId: string): Promise<boolean> {

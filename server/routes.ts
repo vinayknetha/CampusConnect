@@ -489,30 +489,16 @@ export async function registerRoutes(
   app.post("/api/attendance", async (req, res) => {
     try {
       const userId = req.headers['x-user-id'] as string;
-      const { courseId, studentId, status, method, location, geoVerified, notes, sessionId, markingRound } = req.body;
+      const { courseId, studentId, status, method, location, geoVerified, notes } = req.body;
       
       if (!courseId || !studentId || !status) {
         return res.status(400).json({ error: "Course ID, Student ID, and status are required" });
       }
       
-      // If sessionId provided, check if session is finalized
-      let currentRound = markingRound || 1;
-      if (sessionId) {
-        const session = await storage.getAttendanceSession(sessionId);
-        if (session) {
-          if (session.isFinalized) {
-            return res.status(400).json({ error: "Cannot mark attendance - session has been finalized" });
-          }
-          currentRound = session.currentRound || 1;
-        }
-      }
-      
       const record = await storage.markAttendance({
         courseId,
         studentId,
-        sessionId,
         status,
-        markingRound: currentRound,
         markedBy: userId || undefined,
         method: method || 'manual',
         location,
@@ -608,9 +594,6 @@ export async function registerRoutes(
         startsAt: now,
         expiresAt,
         refreshInterval: 30,
-        currentRound: 1,
-        maxRounds: 3,
-        isFinalized: false,
         createdBy: facultyId,
         modifiedBy: facultyId,
       });
@@ -633,24 +616,6 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching active session:", error);
       res.status(500).json({ error: "Failed to fetch active session" });
-    }
-  });
-
-  // Get or create daily marking session for a course (auto-creates if none exists for today)
-  app.post("/api/attendance/sessions/daily/:courseId", async (req, res) => {
-    try {
-      const { courseId } = req.params;
-      const facultyId = req.headers['x-user-id'] as string;
-      
-      if (!facultyId) {
-        return res.status(401).json({ error: "User ID required" });
-      }
-      
-      const session = await storage.getOrCreateDailySession(courseId, facultyId);
-      res.json(session);
-    } catch (error) {
-      console.error("Error getting/creating daily session:", error);
-      res.status(500).json({ error: "Failed to get or create daily session" });
     }
   });
 
@@ -695,153 +660,6 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error closing session:", error);
       res.status(500).json({ error: "Failed to close session" });
-    }
-  });
-  
-  // Advance to next marking round
-  app.post("/api/attendance/sessions/:sessionId/next-round", async (req, res) => {
-    try {
-      const { sessionId } = req.params;
-      
-      const session = await storage.getAttendanceSession(sessionId);
-      if (!session) {
-        return res.status(404).json({ error: "Session not found" });
-      }
-      
-      if (session.isFinalized) {
-        return res.status(400).json({ error: "Session has already been finalized" });
-      }
-      
-      const currentRound = session.currentRound || 1;
-      const maxRounds = session.maxRounds || 3;
-      
-      if (currentRound >= maxRounds) {
-        return res.status(400).json({ 
-          error: `Cannot advance beyond round ${maxRounds}. Please finalize the session.`,
-          currentRound,
-          maxRounds
-        });
-      }
-      
-      const updatedSession = await storage.advanceSessionRound(sessionId);
-      res.json(updatedSession);
-    } catch (error) {
-      console.error("Error advancing session round:", error);
-      res.status(500).json({ error: "Failed to advance to next round" });
-    }
-  });
-  
-  // Finalize marking for a session (no more changes allowed)
-  app.post("/api/attendance/sessions/:sessionId/finalize", async (req, res) => {
-    try {
-      const { sessionId } = req.params;
-      
-      const session = await storage.getAttendanceSession(sessionId);
-      if (!session) {
-        return res.status(404).json({ error: "Session not found" });
-      }
-      
-      if (session.isFinalized) {
-        return res.status(400).json({ error: "Session has already been finalized" });
-      }
-      
-      const finalizedSession = await storage.finalizeSession(sessionId);
-      res.json(finalizedSession);
-    } catch (error) {
-      console.error("Error finalizing session:", error);
-      res.status(500).json({ error: "Failed to finalize session" });
-    }
-  });
-
-  // Reset session (back to round 1, un-finalize)
-  app.post("/api/attendance/sessions/:sessionId/reset", async (req, res) => {
-    try {
-      const { sessionId } = req.params;
-      
-      const session = await storage.getAttendanceSession(sessionId);
-      if (!session) {
-        return res.status(404).json({ error: "Session not found" });
-      }
-      
-      const resetSession = await storage.resetSession(sessionId);
-      res.json(resetSession);
-    } catch (error) {
-      console.error("Error resetting session:", error);
-      res.status(500).json({ error: "Failed to reset session" });
-    }
-  });
-
-  // Submit current round (save with timestamp and advance to next round)
-  app.post("/api/attendance/sessions/:sessionId/submit-round", async (req, res) => {
-    try {
-      const { sessionId } = req.params;
-      const { presentCount, absentCount } = req.body;
-      const userId = req.headers['x-user-id'] as string;
-      
-      if (!userId) {
-        return res.status(401).json({ error: "Authentication required" });
-      }
-      
-      const session = await storage.getAttendanceSession(sessionId);
-      if (!session) {
-        return res.status(404).json({ error: "Session not found" });
-      }
-      
-      if (session.isFinalized) {
-        return res.status(400).json({ error: "Session has already been finalized" });
-      }
-      
-      const result = await storage.submitRound(sessionId, userId, presentCount || 0, absentCount || 0);
-      if (!result) {
-        return res.status(500).json({ error: "Failed to submit round" });
-      }
-      
-      res.json(result);
-    } catch (error) {
-      console.error("Error submitting round:", error);
-      res.status(500).json({ error: "Failed to submit round" });
-    }
-  });
-
-  // Get submitted rounds for a session
-  app.get("/api/attendance/sessions/:sessionId/submitted-rounds", async (req, res) => {
-    try {
-      const { sessionId } = req.params;
-      
-      const session = await storage.getAttendanceSession(sessionId);
-      if (!session) {
-        return res.status(404).json({ error: "Session not found" });
-      }
-      
-      const rounds = await storage.getSessionRounds(sessionId);
-      res.json(rounds);
-    } catch (error) {
-      console.error("Error fetching submitted rounds:", error);
-      res.status(500).json({ error: "Failed to fetch submitted rounds" });
-    }
-  });
-  
-  // Get attendance records grouped by marking round for a session
-  app.get("/api/attendance/sessions/:sessionId/rounds", async (req, res) => {
-    try {
-      const { sessionId } = req.params;
-      
-      const session = await storage.getAttendanceSession(sessionId);
-      if (!session) {
-        return res.status(404).json({ error: "Session not found" });
-      }
-      
-      const records = await storage.getAttendanceBySessionGroupedByRound(sessionId);
-      res.json({
-        session,
-        currentRound: session.currentRound || 1,
-        maxRounds: session.maxRounds || 3,
-        isFinalized: session.isFinalized || false,
-        rounds: records
-      });
-    } catch (error) {
-      console.error("Error fetching session rounds:", error);
-      res.status(500).json({ error: "Failed to fetch session rounds" });
     }
   });
   

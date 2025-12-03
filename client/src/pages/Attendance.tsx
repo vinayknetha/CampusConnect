@@ -11,7 +11,7 @@ import {
   MapPin, QrCode, ListChecks, MonitorPlay, Smartphone, 
   CheckCircle2, XCircle, UserCheck, UserX, RefreshCw, Camera,
   Users, Calendar, Clock, Building2, Maximize2, Minimize2, Play, Square, AlertCircle,
-  ChevronLeft, ChevronRight, BookOpen, Save
+  ChevronLeft, ChevronRight, BookOpen
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -77,26 +77,6 @@ interface AttendanceSession {
   startsAt: string;
   expiresAt: string;
   refreshInterval: number;
-  currentRound?: number;
-  maxRounds?: number;
-  isFinalized?: boolean;
-  finalizedAt?: string;
-}
-
-interface RoundAttendanceData {
-  [roundNumber: string]: {
-    [studentId: string]: 'present' | 'absent';
-  };
-}
-
-interface SubmittedRound {
-  id: string;
-  sessionId: string;
-  roundNumber: number;
-  submittedAt: string;
-  submittedBy: string;
-  presentCount: number;
-  absentCount: number;
 }
 
 export default function Attendance() {
@@ -142,14 +122,9 @@ export default function Attendance() {
   // QR Session State (Faculty)
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [activeSession, setActiveSession] = useState<AttendanceSession | null>(null);
-  const [dailySession, setDailySession] = useState<AttendanceSession | null>(null);
   const [countdown, setCountdown] = useState(30);
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
-  
-  // Submitted rounds data - stores attendance status per round per student
-  const [roundAttendanceData, setRoundAttendanceData] = useState<RoundAttendanceData>({});
-  const [submittedRounds, setSubmittedRounds] = useState<SubmittedRound[]>([]);
   
   // QR Scanner State (Student)
   const [scannerActive, setScannerActive] = useState(false);
@@ -235,155 +210,6 @@ export default function Attendance() {
       setQrCodeDataUrl('');
       setCountdown(30);
       queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
-    }
-  });
-
-  // Advance to next marking round mutation
-  const advanceRoundMutation = useMutation({
-    mutationFn: async (sessionId: string) => {
-      const res = await fetch(`/api/attendance/sessions/${sessionId}/next-round`, {
-        method: 'POST',
-      });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || 'Failed to advance to next round');
-      }
-      return res.json();
-    },
-    onSuccess: (session: AttendanceSession) => {
-      setDailySession(session);
-      if (activeSession?.id === session.id) {
-        setActiveSession(session);
-      }
-      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
-    },
-    onError: (error: Error) => {
-      setSessionError(error.message);
-    }
-  });
-
-  // Finalize session mutation
-  const finalizeSessionMutation = useMutation({
-    mutationFn: async (sessionId: string) => {
-      const res = await fetch(`/api/attendance/sessions/${sessionId}/finalize`, {
-        method: 'POST',
-      });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || 'Failed to finalize session');
-      }
-      return res.json();
-    },
-    onSuccess: (session: AttendanceSession) => {
-      setDailySession(session);
-      if (activeSession?.id === session.id) {
-        setActiveSession(session);
-      }
-      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
-    },
-    onError: (error: Error) => {
-      setSessionError(error.message);
-    }
-  });
-
-  // Reset session mutation (back to round 1, clears all attendance records)
-  const resetSessionMutation = useMutation({
-    mutationFn: async (sessionId: string) => {
-      const res = await fetch(`/api/attendance/sessions/${sessionId}/reset`, {
-        method: 'POST',
-      });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || 'Failed to reset session');
-      }
-      return res.json();
-    },
-    onSuccess: (session: AttendanceSession) => {
-      setDailySession(session);
-      if (activeSession?.id === session.id) {
-        setActiveSession(session);
-      }
-      // Clear round data since we're resetting
-      setRoundAttendanceData({});
-      setSubmittedRounds([]);
-      setAttendanceRecords({});
-      setStudentIntents({});
-      // Refresh attendance data and enrollments to show cleared statuses
-      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
-      queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] });
-    },
-    onError: (error: Error) => {
-      setSessionError(error.message);
-    }
-  });
-
-  // Submit round mutation (save round with timestamp and advance to next)
-  const submitRoundMutation = useMutation({
-    mutationFn: async ({ sessionId, presentCount, absentCount, currentRoundData }: { 
-      sessionId: string; 
-      presentCount: number; 
-      absentCount: number;
-      currentRoundData: Record<string, 'present' | 'absent' | 'pending'>;
-    }) => {
-      const res = await fetch(`/api/attendance/sessions/${sessionId}/submit-round`, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'x-user-id': currentUser?.id || '',
-        },
-        body: JSON.stringify({ presentCount, absentCount }),
-      });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || 'Failed to submit round');
-      }
-      const result = await res.json();
-      
-      // Also fetch the submitted rounds
-      const roundsRes = await fetch(`/api/attendance/sessions/${sessionId}/submitted-rounds`);
-      const submittedRoundsData = roundsRes.ok ? await roundsRes.json() : [];
-      
-      return { ...result, currentRoundData, submittedRounds: submittedRoundsData };
-    },
-    onSuccess: (result: { session: AttendanceSession; currentRoundData: Record<string, 'present' | 'absent' | 'pending'>; submittedRounds: SubmittedRound[] }) => {
-      const previousRound = (dailySession?.currentRound || 1);
-      
-      // Save the current round's attendance data
-      const roundData: { [studentId: string]: 'present' | 'absent' } = {};
-      Object.entries(result.currentRoundData).forEach(([studentId, status]) => {
-        if (status === 'present' || status === 'absent') {
-          roundData[studentId] = status;
-        }
-      });
-      
-      setRoundAttendanceData(prev => ({
-        ...prev,
-        [previousRound.toString()]: roundData
-      }));
-      
-      // Update submitted rounds (deduplicate by roundNumber)
-      const uniqueRounds = result.submittedRounds.reduce((acc: SubmittedRound[], round) => {
-        if (!acc.some(r => r.roundNumber === round.roundNumber)) {
-          acc.push(round);
-        }
-        return acc;
-      }, []);
-      setSubmittedRounds(uniqueRounds);
-      
-      // Reset the current attendance records (for the new round)
-      setAttendanceRecords({});
-      setStudentIntents({});
-      
-      // Update session
-      setDailySession(result.session);
-      if (activeSession?.id === result.session.id) {
-        setActiveSession(result.session);
-      }
-      
-      // Don't invalidate course-attendance query immediately as we want to show reset state
-    },
-    onError: (error: Error) => {
-      setSessionError(error.message);
     }
   });
 
@@ -491,7 +317,7 @@ export default function Attendance() {
     return () => clearInterval(timer);
   }, [activeSession, refreshTokenMutation]);
 
-  // Check for existing active session on course change (for QR)
+  // Check for existing active session on course change
   useEffect(() => {
     if (!selectedCourse || !isFaculty) return;
     
@@ -501,9 +327,7 @@ export default function Attendance() {
         if (res.ok) {
           const session = await res.json();
           setActiveSession(session);
-          if (session.token) {
-            generateQRCode(session.token);
-          }
+          generateQRCode(session.token);
           // Calculate remaining time
           const expiresAt = new Date(session.expiresAt).getTime();
           const now = Date.now();
@@ -520,69 +344,6 @@ export default function Attendance() {
     
     checkActiveSession();
   }, [selectedCourse, isFaculty, generateQRCode]);
-
-  // Automatically fetch/create daily session when course is expanded (for multi-round marking)
-  useEffect(() => {
-    if (!selectedCourse || !isFaculty || !currentUser?.id) return;
-    
-    const fetchDailySession = async () => {
-      try {
-        const res = await fetch(`/api/attendance/sessions/daily/${selectedCourse}`, {
-          method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            'x-user-id': currentUser.id 
-          },
-        });
-        if (res.ok) {
-          const session = await res.json();
-          setDailySession(session);
-          
-          // Fetch submitted rounds for this session
-          if (session.id) {
-            const roundsRes = await fetch(`/api/attendance/sessions/${session.id}/submitted-rounds`);
-            if (roundsRes.ok) {
-              const rounds: SubmittedRound[] = await roundsRes.json();
-              // Deduplicate by roundNumber
-              const uniqueRounds = rounds.reduce((acc: SubmittedRound[], round) => {
-                if (!acc.some(r => r.roundNumber === round.roundNumber)) {
-                  acc.push(round);
-                }
-                return acc;
-              }, []);
-              setSubmittedRounds(uniqueRounds);
-              
-              // Fetch attendance data grouped by round
-              const attendanceRes = await fetch(`/api/attendance/sessions/${session.id}/rounds`);
-              if (attendanceRes.ok) {
-                const data = await attendanceRes.json();
-                if (data.rounds) {
-                  const roundData: RoundAttendanceData = {};
-                  Object.entries(data.rounds).forEach(([roundNum, records]) => {
-                    roundData[roundNum] = {};
-                    (records as any[]).forEach(record => {
-                      if (record.status === 'present' || record.status === 'absent' || record.status === 'late') {
-                        roundData[roundNum][record.studentId] = record.status === 'late' ? 'present' : record.status;
-                      }
-                    });
-                  });
-                  setRoundAttendanceData(roundData);
-                }
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.error('Error fetching daily session:', err);
-      }
-    };
-    
-    // Reset round data before fetching
-    setRoundAttendanceData({});
-    setSubmittedRounds([]);
-    
-    fetchDailySession();
-  }, [selectedCourse, isFaculty, currentUser?.id]);
 
   const handleStartSession = () => {
     if (!selectedCourse || !currentUser?.id) return;
@@ -732,10 +493,9 @@ export default function Attendance() {
   const [studentIntents, setStudentIntents] = useState<Record<string, 'attending' | 'not_attending' | 'undecided'>>({});
 
   useEffect(() => {
-    const records: Record<string, 'present' | 'absent' | 'pending'> = {};
-    const intents: Record<string, 'attending' | 'not_attending' | 'undecided'> = {};
-    
     if (courseAttendance.length > 0) {
+      const records: Record<string, 'present' | 'absent' | 'pending'> = {};
+      const intents: Record<string, 'attending' | 'not_attending' | 'undecided'> = {};
       courseAttendance.forEach(record => {
         const status = record.status === 'late' ? 'present' : record.status;
         records[record.studentId] = status as 'present' | 'absent' | 'pending';
@@ -747,10 +507,9 @@ export default function Attendance() {
           intents[record.studentId] = 'attending';
         }
       });
+      setAttendanceRecords(records);
+      setStudentIntents(intents);
     }
-    
-    setAttendanceRecords(records);
-    setStudentIntents(intents);
   }, [courseAttendance]);
 
   const markAttendanceMutation = useMutation({
@@ -766,8 +525,6 @@ export default function Attendance() {
           studentId,
           status,
           method: 'manual',
-          sessionId: dailySession?.id,
-          markingRound: dailySession?.currentRound || 1,
         }),
       });
       if (!res.ok) throw new Error('Failed to mark attendance');
@@ -2138,84 +1895,6 @@ export default function Attendance() {
                         </TabsList>
 
                         <TabsContent value="list" className="animate-in zoom-in-95 duration-300">
-                          {/* Multi-Round Marking Indicator - Always show for this course's daily session */}
-                          {dailySession && dailySession.courseId === courseItem.id && (
-                            <div className={cn(
-                              "mb-4 p-4 rounded-lg border-2",
-                              dailySession.isFinalized 
-                                ? "bg-blue-50 dark:bg-blue-900/20 border-blue-300 dark:border-blue-800"
-                                : "bg-amber-50 dark:bg-amber-900/20 border-amber-300 dark:border-amber-800"
-                            )}>
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-4">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-sm font-medium text-muted-foreground">Marking Round:</span>
-                                    <div className="flex items-center gap-1">
-                                      {Array.from({ length: dailySession.maxRounds ?? 3 }, (_, i) => i + 1).map((round) => (
-                                        <div 
-                                          key={round}
-                                          className={cn(
-                                            "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all",
-                                            round <= (dailySession.currentRound || 1)
-                                              ? "bg-primary text-white"
-                                              : "bg-muted text-muted-foreground"
-                                          )}
-                                        >
-                                          {round}
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </div>
-                                  {dailySession.isFinalized ? (
-                                    <Badge className="bg-blue-600 text-white">
-                                      <CheckCircle2 className="w-3 h-3 mr-1" />
-                                      Finalized
-                                    </Badge>
-                                  ) : (
-                                    <Badge variant="outline" className="border-amber-500 text-amber-700 dark:text-amber-400">
-                                      Round {dailySession.currentRound || 1} of {dailySession.maxRounds || 3}
-                                    </Badge>
-                                  )}
-                                </div>
-                                
-                                {!dailySession.isFinalized && (
-                                  <div className="flex items-center gap-2">
-                                    {(dailySession.currentRound || 1) < (dailySession.maxRounds || 3) && (
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => advanceRoundMutation.mutate(dailySession.id)}
-                                        disabled={advanceRoundMutation.isPending}
-                                        className="gap-2"
-                                        data-testid="button-next-round"
-                                      >
-                                        <ChevronRight className="w-4 h-4" />
-                                        Next Round
-                                      </Button>
-                                    )}
-                                    <Button
-                                      variant="default"
-                                      size="sm"
-                                      onClick={() => finalizeSessionMutation.mutate(dailySession.id)}
-                                      disabled={finalizeSessionMutation.isPending}
-                                      className="gap-2 bg-blue-600 hover:bg-blue-700"
-                                      data-testid="button-finalize-marking"
-                                    >
-                                      <CheckCircle2 className="w-4 h-4" />
-                                      Finalize Marking
-                                    </Button>
-                                  </div>
-                                )}
-                              </div>
-                              
-                              {dailySession.isFinalized && dailySession.finalizedAt && (
-                                <p className="text-xs text-muted-foreground mt-2">
-                                  Finalized on {new Date(dailySession.finalizedAt).toLocaleString()}
-                                </p>
-                              )}
-                            </div>
-                          )}
-
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                             <div className="bg-card rounded-lg border p-3 text-center">
                               <div className="text-2xl font-bold text-foreground">{stats.total}</div>
@@ -2239,28 +1918,21 @@ export default function Attendance() {
                             <Button 
                               variant="default" 
                               size="sm" 
-                              className={cn(
-                                "gap-2 bg-green-600 hover:bg-green-700",
-                                dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
-                              )}
+                              className="gap-2 bg-green-600 hover:bg-green-700"
                               onClick={handleMarkAllPresent}
-                              disabled={attendees.length === 0 || dailySession?.isFinalized}
+                              disabled={attendees.length === 0}
                               data-testid="button-mark-all-present-faculty"
                             >
                               <CheckCircle2 className="w-4 h-4" /> Mark All Present
                             </Button>
-                            {dailySession && dailySession.courseId === courseItem.id && !dailySession.isFinalized && (
-                              <Button 
-                                variant="outline" 
-                                size="sm" 
-                                className="gap-2"
-                                onClick={() => resetSessionMutation.mutate(dailySession.id)}
-                                disabled={resetSessionMutation.isPending}
-                                data-testid="button-reset-session"
-                              >
-                                <RefreshCw className="w-4 h-4" /> Reset
-                              </Button>
-                            )}
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              className="gap-2"
+                              onClick={() => queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] })}
+                            >
+                              <RefreshCw className="w-4 h-4" /> Sync
+                            </Button>
                           </div>
 
                           {loadingStudents ? (
@@ -2278,28 +1950,13 @@ export default function Attendance() {
                               <TableHeader>
                                 <TableRow>
                                   <TableHead>Student</TableHead>
-                                  {/* Show Round columns only after finalization */}
-                                  {dailySession?.isFinalized && submittedRounds.map((round) => (
-                                    <TableHead key={round.id} className="text-center">
-                                      Round {round.roundNumber}
-                                    </TableHead>
-                                  ))}
                                   <TableHead>Status</TableHead>
-                                  {/* Hide Attending and Actions columns after all rounds submitted but not finalized */}
-                                  {!((dailySession?.currentRound || 1) > (dailySession?.maxRounds || 3) && !dailySession?.isFinalized) && (
-                                    <>
-                                      <TableHead>Attending</TableHead>
-                                      <TableHead className="text-right">Actions</TableHead>
-                                    </>
-                                  )}
+                                  <TableHead>Attending</TableHead>
+                                  <TableHead className="text-right">Actions</TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
-                                {attendees.map((student) => {
-                                  // Determine if all rounds are complete (ready for finalization)
-                                  const allRoundsComplete = (dailySession?.currentRound || 1) > (dailySession?.maxRounds || 3);
-                                  
-                                  return (
+                                {attendees.map((student) => (
                                   <TableRow key={student.id} data-testid={`row-student-${student.id}`}>
                                     <TableCell className="font-medium">
                                       <div className="flex items-center gap-3">
@@ -2315,153 +1972,63 @@ export default function Attendance() {
                                         <span className="text-sm">{student.name}</span>
                                       </div>
                                     </TableCell>
-                                    {/* Round columns showing submitted attendance - only after finalization */}
-                                    {dailySession?.isFinalized && submittedRounds.map((round) => {
-                                      const roundData = roundAttendanceData[round.roundNumber.toString()];
-                                      const status = roundData?.[student.id];
-                                      return (
-                                        <TableCell key={round.id} className="text-center">
-                                          {status ? (
-                                            <span className={cn(
-                                              "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium",
-                                              status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-                                              status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-                                            )}>
-                                              {status === 'present' ? (
-                                                <><CheckCircle2 className="w-3 h-3" /> P</>
-                                              ) : (
-                                                <><XCircle className="w-3 h-3" /> A</>
-                                              )}
-                                            </span>
-                                          ) : (
-                                            <span className="text-gray-400">—</span>
-                                          )}
-                                        </TableCell>
-                                      );
-                                    })}
                                     <TableCell>
-                                      {/* Show "Final" status when all rounds complete but not finalized yet */}
-                                      {allRoundsComplete && !dailySession?.isFinalized ? (
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
-                                          <CheckCircle2 className="w-3 h-3" /> Final
-                                        </span>
-                                      ) : (
-                                        <span className={cn(
-                                          "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium capitalize",
-                                          student.status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-                                          student.status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-                                          student.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
-                                        )}>
-                                          {dailySession?.isFinalized ? 'Completed' : student.status}
-                                        </span>
-                                      )}
+                                      <span className={cn(
+                                        "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium capitalize",
+                                        student.status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                                        student.status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+                                        student.status === 'pending' && "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400",
+                                      )}>
+                                        {student.status}
+                                      </span>
                                     </TableCell>
-                                    {/* Hide Attending and Actions cells after all rounds submitted but not finalized */}
-                                    {!(allRoundsComplete && !dailySession?.isFinalized) && (
-                                      <>
-                                        <TableCell>
-                                          <span className={cn(
-                                            "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium",
-                                            student.studentIntent === 'attending' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-                                            student.studentIntent === 'not_attending' && "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
-                                            student.studentIntent === 'undecided' && "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
-                                          )}>
-                                            {student.studentIntent === 'attending' ? 'Yes' : 
-                                             student.studentIntent === 'not_attending' ? 'Maybe Not' : '—'}
-                                          </span>
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                          <div className="flex items-center justify-end gap-1">
-                                            <Button 
-                                              size="sm" 
-                                              variant={student.status === 'present' ? 'default' : 'ghost'}
-                                              className={cn(
-                                                "h-7 w-7 p-0",
-                                                student.status === 'present' 
-                                                  ? "bg-green-600 hover:bg-green-700 text-white" 
-                                                  : "hover:bg-green-100 hover:text-green-600",
-                                                dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
-                                              )}
-                                              onClick={() => handleMarkAttendance(student.id, 'present')}
-                                              disabled={dailySession?.isFinalized}
-                                              data-testid={`button-present-${student.id}`}
-                                            >
-                                              <CheckCircle2 className="w-4 h-4" />
-                                            </Button>
-                                            <Button 
-                                              size="sm" 
-                                              variant={student.status === 'absent' ? 'default' : 'ghost'}
-                                              className={cn(
-                                                "h-7 w-7 p-0",
-                                                student.status === 'absent' 
-                                                  ? "bg-red-600 hover:bg-red-700 text-white" 
-                                                  : "hover:bg-red-100 hover:text-red-600",
-                                                dailySession?.isFinalized && "opacity-50 cursor-not-allowed"
-                                              )}
-                                              onClick={() => handleMarkAttendance(student.id, 'absent')}
-                                              disabled={dailySession?.isFinalized}
-                                              data-testid={`button-absent-${student.id}`}
-                                            >
-                                              <XCircle className="w-4 h-4" />
-                                            </Button>
-                                          </div>
-                                        </TableCell>
-                                      </>
-                                    )}
+                                    <TableCell>
+                                      <span className={cn(
+                                        "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium",
+                                        student.studentIntent === 'attending' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                                        student.studentIntent === 'not_attending' && "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400",
+                                        student.studentIntent === 'undecided' && "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
+                                      )}>
+                                        {student.studentIntent === 'attending' ? 'Yes' : 
+                                         student.studentIntent === 'not_attending' ? 'Maybe Not' : '—'}
+                                      </span>
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                      <div className="flex items-center justify-end gap-1">
+                                        <Button 
+                                          size="sm" 
+                                          variant={student.status === 'present' ? 'default' : 'ghost'}
+                                          className={cn(
+                                            "h-7 w-7 p-0",
+                                            student.status === 'present' 
+                                              ? "bg-green-600 hover:bg-green-700 text-white" 
+                                              : "hover:bg-green-100 hover:text-green-600"
+                                          )}
+                                          onClick={() => handleMarkAttendance(student.id, 'present')}
+                                          data-testid={`button-present-${student.id}`}
+                                        >
+                                          <CheckCircle2 className="w-4 h-4" />
+                                        </Button>
+                                        <Button 
+                                          size="sm" 
+                                          variant={student.status === 'absent' ? 'default' : 'ghost'}
+                                          className={cn(
+                                            "h-7 w-7 p-0",
+                                            student.status === 'absent' 
+                                              ? "bg-red-600 hover:bg-red-700 text-white" 
+                                              : "hover:bg-red-100 hover:text-red-600"
+                                          )}
+                                          onClick={() => handleMarkAttendance(student.id, 'absent')}
+                                          data-testid={`button-absent-${student.id}`}
+                                        >
+                                          <XCircle className="w-4 h-4" />
+                                        </Button>
+                                      </div>
+                                    </TableCell>
                                   </TableRow>
-                                  );
-                                })}
+                                ))}
                               </TableBody>
                             </Table>
-                          )}
-                          
-                          {/* Submit Button - only show when session exists, not finalized, and rounds remaining */}
-                          {dailySession && dailySession.courseId === courseItem.id && !dailySession.isFinalized && attendees.length > 0 && (dailySession.currentRound || 1) <= (dailySession.maxRounds || 3) && (
-                            <div className="mt-6 flex justify-center">
-                              <Button 
-                                size="lg"
-                                className="gap-2 bg-blue-600 hover:bg-blue-700 text-white px-8"
-                                onClick={() => {
-                                  submitRoundMutation.mutate({
-                                    sessionId: dailySession.id,
-                                    presentCount: stats.present,
-                                    absentCount: stats.absent,
-                                    currentRoundData: attendanceRecords,
-                                  });
-                                }}
-                                disabled={submitRoundMutation.isPending}
-                                data-testid="button-submit-round"
-                              >
-                                {submitRoundMutation.isPending ? (
-                                  <><RefreshCw className="w-4 h-4 animate-spin" /> Submitting...</>
-                                ) : (
-                                  <>
-                                    <Save className="w-4 h-4" /> 
-                                    Submit Round {dailySession.currentRound || 1}
-                                  </>
-                                )}
-                              </Button>
-                            </div>
-                          )}
-                          
-                          {/* Show Finalize button after all rounds are submitted */}
-                          {dailySession && dailySession.courseId === courseItem.id && !dailySession.isFinalized && (dailySession.currentRound || 1) > (dailySession.maxRounds || 3) && (
-                            <div className="mt-6 flex flex-col items-center gap-3">
-                              <p className="text-sm text-muted-foreground">All {dailySession.maxRounds || 3} rounds completed. Ready to finalize.</p>
-                              <Button 
-                                size="lg"
-                                className="gap-2 bg-green-600 hover:bg-green-700 text-white px-8"
-                                onClick={() => finalizeSessionMutation.mutate(dailySession.id)}
-                                disabled={finalizeSessionMutation.isPending}
-                                data-testid="button-finalize-after-rounds"
-                              >
-                                {finalizeSessionMutation.isPending ? (
-                                  <><RefreshCw className="w-4 h-4 animate-spin" /> Finalizing...</>
-                                ) : (
-                                  <><CheckCircle2 className="w-4 h-4" /> Finalize Attendance</>
-                                )}
-                              </Button>
-                            </div>
                           )}
                         </TabsContent>
 
