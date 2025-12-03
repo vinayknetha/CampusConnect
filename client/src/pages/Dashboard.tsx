@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useStore, COURSES, RECENT_ATTENDANCE, ALERTS } from '@/lib/store';
+import { useStore, COURSES, RECENT_ATTENDANCE } from '@/lib/store';
+import type { EmergencyAlert } from '@shared/schema';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -127,6 +128,17 @@ export default function Dashboard() {
     },
     staleTime: 30000,
     enabled: isSuperAdmin,
+  });
+
+  // Fetch active emergency alerts
+  const { data: activeAlerts = [] } = useQuery<EmergencyAlert[]>({
+    queryKey: ['active-alerts'],
+    queryFn: async () => {
+      const res = await fetch('/api/alerts?active=true');
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: 30000,
   });
 
   const academicYear = settings.academic_year || new Date().getFullYear().toString();
@@ -777,15 +789,17 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {ALERTS.map(alert => (
+            {activeAlerts.length > 0 ? activeAlerts.map(alert => (
               <div key={alert.id} className="p-3 bg-destructive/10 border border-destructive/20 rounded-md">
                 <div className="flex items-center gap-2 text-destructive font-bold mb-1">
                   <AlertTriangle className="w-4 h-4" />
                   {alert.type} Alert
                 </div>
-                <p className="text-sm text-destructive/80">{alert.location} • {alert.time}</p>
+                <p className="text-sm text-destructive/80">{alert.subject}</p>
               </div>
-            ))}
+            )) : (
+              <p className="text-sm text-muted-foreground py-2">No active alerts</p>
+            )}
             <div className="p-3 bg-muted rounded-md">
               <p className="text-sm font-medium">Assignment Due</p>
               <p className="text-xs text-muted-foreground">CS101 Project due tomorrow</p>
@@ -916,14 +930,14 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              {ALERTS.length > 0 && (
+              {activeAlerts.length > 0 && (
                 <div className="p-4 bg-destructive/10 rounded-lg border border-destructive/20">
                   <div className="flex items-center gap-2 text-destructive font-medium mb-2">
                     <AlertTriangle className="w-4 h-4" />
                     Active Alerts
                   </div>
-                  {ALERTS.map(alert => (
-                    <p key={alert.id} className="text-sm text-destructive/80">{alert.type} - {alert.location}</p>
+                  {activeAlerts.map(alert => (
+                    <p key={alert.id} className="text-sm text-destructive/80">{alert.type} - {alert.subject}</p>
                   ))}
                 </div>
               )}
@@ -1067,14 +1081,14 @@ export default function Dashboard() {
                 <span className="text-2xl font-bold text-red-600">1</span>
               </div>
 
-              {ALERTS.length > 0 && (
+              {activeAlerts.length > 0 && (
                 <div className="mt-4 p-3 bg-destructive/10 rounded-lg border border-destructive/20">
                   <div className="flex items-center gap-2 text-destructive font-medium mb-2">
                     <AlertTriangle className="w-4 h-4" />
                     Active Alerts
                   </div>
-                  {ALERTS.map(alert => (
-                    <p key={alert.id} className="text-sm text-destructive/80">{alert.type} - {alert.location}</p>
+                  {activeAlerts.map(alert => (
+                    <p key={alert.id} className="text-sm text-destructive/80">{alert.type} - {alert.subject}</p>
                   ))}
                 </div>
               )}
@@ -1142,7 +1156,7 @@ export default function Dashboard() {
         </div>
 
         {/* Active Alerts Section - At Top */}
-        {ALERTS.length > 0 && (
+        {activeAlerts.length > 0 && (
           <Card className="border-destructive/50 bg-destructive/5">
             <CardHeader className="pb-2">
               <CardTitle className="text-destructive flex items-center gap-2">
@@ -1152,12 +1166,12 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-3">
-                {ALERTS.map((alert) => (
+                {activeAlerts.map((alert) => (
                   <div key={alert.id} className="flex items-center gap-3 p-3 bg-background rounded-lg border border-destructive/20">
                     <div className="w-2 h-8 bg-destructive rounded-full" />
                     <div>
                       <p className="font-medium text-destructive">{alert.type} Alert</p>
-                      <p className="text-xs text-muted-foreground">{alert.location} • {alert.time}</p>
+                      <p className="text-xs text-muted-foreground">{alert.subject}</p>
                     </div>
                   </div>
                 ))}
@@ -1610,7 +1624,7 @@ export default function Dashboard() {
         </div>
 
         {/* Alerts Section */}
-        {ALERTS.length > 0 && (
+        {activeAlerts.length > 0 && (
           <Card className="border-destructive/50 bg-destructive/5">
             <CardHeader className="pb-2">
               <CardTitle className="text-destructive flex items-center gap-2">
@@ -1620,12 +1634,12 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-3">
-                {ALERTS.map((alert) => (
+                {activeAlerts.map((alert) => (
                   <div key={alert.id} className="flex items-center gap-3 p-3 bg-background rounded-lg border border-destructive/20">
                     <div className="w-2 h-8 bg-destructive rounded-full" />
                     <div>
                       <p className="font-medium text-destructive">{alert.type} Alert</p>
-                      <p className="text-xs text-muted-foreground">{alert.location} • {alert.time}</p>
+                      <p className="text-xs text-muted-foreground">{alert.subject}</p>
                     </div>
                     <Badge variant="destructive" className="ml-2">{alert.status}</Badge>
                   </div>
@@ -1743,7 +1757,7 @@ export default function Dashboard() {
             <AlertTriangle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-destructive">{ALERTS.length}</div>
+            <div className="text-2xl font-bold text-destructive">{activeAlerts.length}</div>
             <p className="text-xs text-muted-foreground">Active emergency alerts</p>
           </CardContent>
         </Card>
@@ -1810,18 +1824,20 @@ export default function Dashboard() {
                 </div>
               ))}
               
-              <div className="border-t pt-4 mt-4">
-                <h4 className="text-xs font-semibold uppercase text-muted-foreground mb-3">Alerts</h4>
-                {ALERTS.map((alert) => (
-                  <div key={alert.id} className="flex items-center p-3 bg-destructive/10 rounded-md border border-destructive/20">
-                    <AlertTriangle className="h-4 w-4 text-destructive mr-2" />
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-destructive">{alert.type} Alert</p>
-                      <p className="text-xs text-destructive/80">{alert.location} • {alert.time}</p>
+              {activeAlerts.length > 0 && (
+                <div className="border-t pt-4 mt-4">
+                  <h4 className="text-xs font-semibold uppercase text-muted-foreground mb-3">Alerts</h4>
+                  {activeAlerts.map((alert) => (
+                    <div key={alert.id} className="flex items-center p-3 bg-destructive/10 rounded-md border border-destructive/20">
+                      <AlertTriangle className="h-4 w-4 text-destructive mr-2" />
+                      <div className="flex-1">
+                        <p className="text-sm font-medium text-destructive">{alert.type} Alert</p>
+                        <p className="text-xs text-destructive/80">{alert.subject}</p>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
