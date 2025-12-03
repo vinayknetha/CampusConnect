@@ -361,8 +361,14 @@ export default function Attendance() {
         [previousRound.toString()]: roundData
       }));
       
-      // Update submitted rounds
-      setSubmittedRounds(result.submittedRounds);
+      // Update submitted rounds (deduplicate by roundNumber)
+      const uniqueRounds = result.submittedRounds.reduce((acc: SubmittedRound[], round) => {
+        if (!acc.some(r => r.roundNumber === round.roundNumber)) {
+          acc.push(round);
+        }
+        return acc;
+      }, []);
+      setSubmittedRounds(uniqueRounds);
       
       // Reset the current attendance records (for the new round)
       setAttendanceRecords({});
@@ -536,8 +542,15 @@ export default function Attendance() {
           if (session.id) {
             const roundsRes = await fetch(`/api/attendance/sessions/${session.id}/submitted-rounds`);
             if (roundsRes.ok) {
-              const rounds = await roundsRes.json();
-              setSubmittedRounds(rounds);
+              const rounds: SubmittedRound[] = await roundsRes.json();
+              // Deduplicate by roundNumber
+              const uniqueRounds = rounds.reduce((acc: SubmittedRound[], round) => {
+                if (!acc.some(r => r.roundNumber === round.roundNumber)) {
+                  acc.push(round);
+                }
+                return acc;
+              }, []);
+              setSubmittedRounds(uniqueRounds);
               
               // Fetch attendance data grouped by round
               const attendanceRes = await fetch(`/api/attendance/sessions/${session.id}/rounds`);
@@ -2380,8 +2393,8 @@ export default function Attendance() {
                             </Table>
                           )}
                           
-                          {/* Submit Button - only show when session exists and not finalized */}
-                          {dailySession && dailySession.courseId === courseItem.id && !dailySession.isFinalized && attendees.length > 0 && (
+                          {/* Submit Button - only show when session exists, not finalized, and rounds remaining */}
+                          {dailySession && dailySession.courseId === courseItem.id && !dailySession.isFinalized && attendees.length > 0 && (dailySession.currentRound || 1) <= (dailySession.maxRounds || 3) && (
                             <div className="mt-6 flex justify-center">
                               <Button 
                                 size="lg"
@@ -2404,6 +2417,26 @@ export default function Attendance() {
                                     <Save className="w-4 h-4" /> 
                                     Submit Round {dailySession.currentRound || 1}
                                   </>
+                                )}
+                              </Button>
+                            </div>
+                          )}
+                          
+                          {/* Show Finalize button after all rounds are submitted */}
+                          {dailySession && dailySession.courseId === courseItem.id && !dailySession.isFinalized && (dailySession.currentRound || 1) > (dailySession.maxRounds || 3) && (
+                            <div className="mt-6 flex flex-col items-center gap-3">
+                              <p className="text-sm text-muted-foreground">All {dailySession.maxRounds || 3} rounds completed. Ready to finalize.</p>
+                              <Button 
+                                size="lg"
+                                className="gap-2 bg-green-600 hover:bg-green-700 text-white px-8"
+                                onClick={() => finalizeSessionMutation.mutate(dailySession.id)}
+                                disabled={finalizeSessionMutation.isPending}
+                                data-testid="button-finalize-after-rounds"
+                              >
+                                {finalizeSessionMutation.isPending ? (
+                                  <><RefreshCw className="w-4 h-4 animate-spin" /> Finalizing...</>
+                                ) : (
+                                  <><CheckCircle2 className="w-4 h-4" /> Finalize Attendance</>
                                 )}
                               </Button>
                             </div>
