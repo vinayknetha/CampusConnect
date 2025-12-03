@@ -83,6 +83,22 @@ interface AttendanceSession {
   finalizedAt?: string;
 }
 
+interface RoundAttendanceData {
+  [roundNumber: string]: {
+    [studentId: string]: 'present' | 'absent';
+  };
+}
+
+interface SubmittedRound {
+  id: string;
+  sessionId: string;
+  roundNumber: number;
+  submittedAt: string;
+  submittedBy: string;
+  presentCount: number;
+  absentCount: number;
+}
+
 export default function Attendance() {
   const { currentUser, currentRole } = useStore();
   const queryClient = useQueryClient();
@@ -130,6 +146,10 @@ export default function Attendance() {
   const [countdown, setCountdown] = useState(30);
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  
+  // Submitted rounds data - stores attendance status per round per student
+  const [roundAttendanceData, setRoundAttendanceData] = useState<RoundAttendanceData>({});
+  const [submittedRounds, setSubmittedRounds] = useState<SubmittedRound[]>([]);
   
   // QR Scanner State (Student)
   const [scannerActive, setScannerActive] = useState(false);
@@ -283,6 +303,11 @@ export default function Attendance() {
       if (activeSession?.id === session.id) {
         setActiveSession(session);
       }
+      // Clear round data since we're resetting
+      setRoundAttendanceData({});
+      setSubmittedRounds([]);
+      setAttendanceRecords({});
+      setStudentIntents({});
       // Refresh attendance data and enrollments to show cleared statuses
       queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
       queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] });
@@ -294,7 +319,12 @@ export default function Attendance() {
 
   // Submit round mutation (save round with timestamp and advance to next)
   const submitRoundMutation = useMutation({
-    mutationFn: async ({ sessionId, presentCount, absentCount }: { sessionId: string; presentCount: number; absentCount: number }) => {
+    mutationFn: async ({ sessionId, presentCount, absentCount, currentRoundData }: { 
+      sessionId: string; 
+      presentCount: number; 
+      absentCount: number;
+      currentRoundData: Record<string, 'present' | 'absent' | 'pending'>;
+    }) => {
       const res = await fetch(`/api/attendance/sessions/${sessionId}/submit-round`, {
         method: 'POST',
         headers: { 
@@ -307,14 +337,44 @@ export default function Attendance() {
         const error = await res.json();
         throw new Error(error.error || 'Failed to submit round');
       }
-      return res.json();
+      const result = await res.json();
+      
+      // Also fetch the submitted rounds
+      const roundsRes = await fetch(`/api/attendance/sessions/${sessionId}/submitted-rounds`);
+      const submittedRoundsData = roundsRes.ok ? await roundsRes.json() : [];
+      
+      return { ...result, currentRoundData, submittedRounds: submittedRoundsData };
     },
-    onSuccess: (result: { session: AttendanceSession }) => {
+    onSuccess: (result: { session: AttendanceSession; currentRoundData: Record<string, 'present' | 'absent' | 'pending'>; submittedRounds: SubmittedRound[] }) => {
+      const previousRound = (dailySession?.currentRound || 1);
+      
+      // Save the current round's attendance data
+      const roundData: { [studentId: string]: 'present' | 'absent' } = {};
+      Object.entries(result.currentRoundData).forEach(([studentId, status]) => {
+        if (status === 'present' || status === 'absent') {
+          roundData[studentId] = status;
+        }
+      });
+      
+      setRoundAttendanceData(prev => ({
+        ...prev,
+        [previousRound.toString()]: roundData
+      }));
+      
+      // Update submitted rounds
+      setSubmittedRounds(result.submittedRounds);
+      
+      // Reset the current attendance records (for the new round)
+      setAttendanceRecords({});
+      setStudentIntents({});
+      
+      // Update session
       setDailySession(result.session);
       if (activeSession?.id === result.session.id) {
         setActiveSession(result.session);
       }
-      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
+      
+      // Don't invalidate course-attendance query immediately as we want to show reset state
     },
     onError: (error: Error) => {
       setSessionError(error.message);
@@ -471,11 +531,42 @@ export default function Attendance() {
         if (res.ok) {
           const session = await res.json();
           setDailySession(session);
+          
+          // Fetch submitted rounds for this session
+          if (session.id) {
+            const roundsRes = await fetch(`/api/attendance/sessions/${session.id}/submitted-rounds`);
+            if (roundsRes.ok) {
+              const rounds = await roundsRes.json();
+              setSubmittedRounds(rounds);
+              
+              // Fetch attendance data grouped by round
+              const attendanceRes = await fetch(`/api/attendance/sessions/${session.id}/rounds`);
+              if (attendanceRes.ok) {
+                const data = await attendanceRes.json();
+                if (data.rounds) {
+                  const roundData: RoundAttendanceData = {};
+                  Object.entries(data.rounds).forEach(([roundNum, records]) => {
+                    roundData[roundNum] = {};
+                    (records as any[]).forEach(record => {
+                      if (record.status === 'present' || record.status === 'absent' || record.status === 'late') {
+                        roundData[roundNum][record.studentId] = record.status === 'late' ? 'present' : record.status;
+                      }
+                    });
+                  });
+                  setRoundAttendanceData(roundData);
+                }
+              }
+            }
+          }
         }
       } catch (err) {
         console.error('Error fetching daily session:', err);
       }
     };
+    
+    // Reset round data before fetching
+    setRoundAttendanceData({});
+    setSubmittedRounds([]);
     
     fetchDailySession();
   }, [selectedCourse, isFaculty, currentUser?.id]);
@@ -662,6 +753,8 @@ export default function Attendance() {
           studentId,
           status,
           method: 'manual',
+          sessionId: dailySession?.id,
+          markingRound: dailySession?.currentRound || 1,
         }),
       });
       if (!res.ok) throw new Error('Failed to mark attendance');
@@ -2172,6 +2265,12 @@ export default function Attendance() {
                               <TableHeader>
                                 <TableRow>
                                   <TableHead>Student</TableHead>
+                                  {/* Show columns for submitted rounds */}
+                                  {submittedRounds.map((round) => (
+                                    <TableHead key={round.id} className="text-center">
+                                      Round {round.roundNumber}
+                                    </TableHead>
+                                  ))}
                                   <TableHead>Status</TableHead>
                                   <TableHead>Attending</TableHead>
                                   <TableHead className="text-right">Actions</TableHead>
@@ -2194,6 +2293,30 @@ export default function Attendance() {
                                         <span className="text-sm">{student.name}</span>
                                       </div>
                                     </TableCell>
+                                    {/* Round columns showing submitted attendance */}
+                                    {submittedRounds.map((round) => {
+                                      const roundData = roundAttendanceData[round.roundNumber.toString()];
+                                      const status = roundData?.[student.id];
+                                      return (
+                                        <TableCell key={round.id} className="text-center">
+                                          {status ? (
+                                            <span className={cn(
+                                              "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium",
+                                              status === 'present' && "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+                                              status === 'absent' && "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+                                            )}>
+                                              {status === 'present' ? (
+                                                <><CheckCircle2 className="w-3 h-3" /> P</>
+                                              ) : (
+                                                <><XCircle className="w-3 h-3" /> A</>
+                                              )}
+                                            </span>
+                                          ) : (
+                                            <span className="text-gray-400">—</span>
+                                          )}
+                                        </TableCell>
+                                      );
+                                    })}
                                     <TableCell>
                                       <span className={cn(
                                         "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium capitalize",
@@ -2268,6 +2391,7 @@ export default function Attendance() {
                                     sessionId: dailySession.id,
                                     presentCount: stats.present,
                                     absentCount: stats.absent,
+                                    currentRoundData: attendanceRecords,
                                   });
                                 }}
                                 disabled={submitRoundMutation.isPending}
