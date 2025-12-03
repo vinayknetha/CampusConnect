@@ -11,7 +11,7 @@ import {
   MapPin, QrCode, ListChecks, MonitorPlay, Smartphone, 
   CheckCircle2, XCircle, UserCheck, UserX, RefreshCw, Camera,
   Users, Calendar, Clock, Building2, Maximize2, Minimize2, Play, Square, AlertCircle,
-  ChevronLeft, ChevronRight, BookOpen
+  ChevronLeft, ChevronRight, BookOpen, Save
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -286,6 +286,35 @@ export default function Attendance() {
       // Refresh attendance data and enrollments to show cleared statuses
       queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
       queryClient.invalidateQueries({ queryKey: ['course-enrollments', selectedCourse] });
+    },
+    onError: (error: Error) => {
+      setSessionError(error.message);
+    }
+  });
+
+  // Submit round mutation (save round with timestamp and advance to next)
+  const submitRoundMutation = useMutation({
+    mutationFn: async ({ sessionId, presentCount, absentCount }: { sessionId: string; presentCount: number; absentCount: number }) => {
+      const res = await fetch(`/api/attendance/sessions/${sessionId}/submit-round`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-user-id': currentUser?.id || '',
+        },
+        body: JSON.stringify({ presentCount, absentCount }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || 'Failed to submit round');
+      }
+      return res.json();
+    },
+    onSuccess: (result: { session: AttendanceSession }) => {
+      setDailySession(result.session);
+      if (activeSession?.id === result.session.id) {
+        setActiveSession(result.session);
+      }
+      queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
     },
     onError: (error: Error) => {
       setSessionError(error.message);
@@ -2226,6 +2255,34 @@ export default function Attendance() {
                                 ))}
                               </TableBody>
                             </Table>
+                          )}
+                          
+                          {/* Submit Button - only show when session exists and not finalized */}
+                          {dailySession && dailySession.courseId === courseItem.id && !dailySession.isFinalized && attendees.length > 0 && (
+                            <div className="mt-6 flex justify-center">
+                              <Button 
+                                size="lg"
+                                className="gap-2 bg-blue-600 hover:bg-blue-700 text-white px-8"
+                                onClick={() => {
+                                  submitRoundMutation.mutate({
+                                    sessionId: dailySession.id,
+                                    presentCount: stats.present,
+                                    absentCount: stats.absent,
+                                  });
+                                }}
+                                disabled={submitRoundMutation.isPending}
+                                data-testid="button-submit-round"
+                              >
+                                {submitRoundMutation.isPending ? (
+                                  <><RefreshCw className="w-4 h-4 animate-spin" /> Submitting...</>
+                                ) : (
+                                  <>
+                                    <Save className="w-4 h-4" /> 
+                                    Submit Round {dailySession.currentRound || 1}
+                                  </>
+                                )}
+                              </Button>
+                            </div>
                           )}
                         </TabsContent>
 

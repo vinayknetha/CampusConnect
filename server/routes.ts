@@ -770,6 +770,56 @@ export async function registerRoutes(
       res.status(500).json({ error: "Failed to reset session" });
     }
   });
+
+  // Submit current round (save with timestamp and advance to next round)
+  app.post("/api/attendance/sessions/:sessionId/submit-round", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const { presentCount, absentCount } = req.body;
+      const userId = req.headers['x-user-id'] as string;
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+      
+      const session = await storage.getAttendanceSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found" });
+      }
+      
+      if (session.isFinalized) {
+        return res.status(400).json({ error: "Session has already been finalized" });
+      }
+      
+      const result = await storage.submitRound(sessionId, userId, presentCount || 0, absentCount || 0);
+      if (!result) {
+        return res.status(500).json({ error: "Failed to submit round" });
+      }
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error submitting round:", error);
+      res.status(500).json({ error: "Failed to submit round" });
+    }
+  });
+
+  // Get submitted rounds for a session
+  app.get("/api/attendance/sessions/:sessionId/submitted-rounds", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      
+      const session = await storage.getAttendanceSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found" });
+      }
+      
+      const rounds = await storage.getSessionRounds(sessionId);
+      res.json(rounds);
+    } catch (error) {
+      console.error("Error fetching submitted rounds:", error);
+      res.status(500).json({ error: "Failed to fetch submitted rounds" });
+    }
+  });
   
   // Get attendance records grouped by marking round for a session
   app.get("/api/attendance/sessions/:sessionId/rounds", async (req, res) => {
