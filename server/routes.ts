@@ -636,6 +636,24 @@ export async function registerRoutes(
     }
   });
 
+  // Get or create daily marking session for a course (auto-creates if none exists for today)
+  app.post("/api/attendance/sessions/daily/:courseId", async (req, res) => {
+    try {
+      const { courseId } = req.params;
+      const facultyId = req.headers['x-user-id'] as string;
+      
+      if (!facultyId) {
+        return res.status(401).json({ error: "User ID required" });
+      }
+      
+      const session = await storage.getOrCreateDailySession(courseId, facultyId);
+      res.json(session);
+    } catch (error) {
+      console.error("Error getting/creating daily session:", error);
+      res.status(500).json({ error: "Failed to get or create daily session" });
+    }
+  });
+
   // Get all active attendance sessions (for students to know which classes have scanning enabled)
   app.get("/api/attendance/sessions/active", async (req, res) => {
     try {

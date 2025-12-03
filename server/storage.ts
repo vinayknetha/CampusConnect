@@ -145,6 +145,7 @@ export interface IStorage {
   createAttendanceSession(session: InsertAttendanceSession): Promise<AttendanceSession>;
   getAttendanceSession(sessionId: string): Promise<AttendanceSession | undefined>;
   getActiveSessionForCourse(courseId: string): Promise<AttendanceSession | undefined>;
+  getOrCreateDailySession(courseId: string, facultyId: string): Promise<AttendanceSession>;
   getAllActiveSessions(): Promise<AttendanceSession[]>;
   getSessionByToken(token: string): Promise<AttendanceSession | undefined>;
   updateSessionToken(sessionId: string, newToken: string, newExpiry: Date): Promise<AttendanceSession | undefined>;
@@ -567,6 +568,50 @@ export class DbStorage implements IStorage {
       )
       .limit(1);
     return result[0];
+  }
+
+  async getOrCreateDailySession(courseId: string, facultyId: string): Promise<AttendanceSession> {
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+    
+    const existingSession = await db
+      .select()
+      .from(schema.attendanceSessions)
+      .where(
+        and(
+          eq(schema.attendanceSessions.courseId, courseId),
+          sql`${schema.attendanceSessions.startsAt} >= ${startOfDay}`,
+          sql`${schema.attendanceSessions.startsAt} < ${endOfDay}`
+        )
+      )
+      .orderBy(desc(schema.attendanceSessions.createdAt))
+      .limit(1);
+    
+    if (existingSession[0]) {
+      return existingSession[0];
+    }
+    
+    const expiresAt = new Date(endOfDay.getTime());
+    const dateStr = now.toISOString().split('T')[0].replace(/-/g, '');
+    const uniqueToken = `daily_${courseId.slice(0, 8)}_${dateStr}_${Date.now()}`;
+    
+    const session = await this.createAttendanceSession({
+      courseId,
+      facultyId,
+      token: uniqueToken,
+      status: 'active',
+      startsAt: now,
+      expiresAt,
+      refreshInterval: 30,
+      currentRound: 1,
+      maxRounds: 3,
+      isFinalized: false,
+      createdBy: facultyId,
+      modifiedBy: facultyId,
+    });
+    
+    return session;
   }
 
   async getAllActiveSessions(): Promise<AttendanceSession[]> {

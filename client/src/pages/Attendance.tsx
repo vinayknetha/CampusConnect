@@ -126,6 +126,7 @@ export default function Attendance() {
   // QR Session State (Faculty)
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [activeSession, setActiveSession] = useState<AttendanceSession | null>(null);
+  const [dailySession, setDailySession] = useState<AttendanceSession | null>(null);
   const [countdown, setCountdown] = useState(30);
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
@@ -230,7 +231,10 @@ export default function Attendance() {
       return res.json();
     },
     onSuccess: (session: AttendanceSession) => {
-      setActiveSession(session);
+      setDailySession(session);
+      if (activeSession?.id === session.id) {
+        setActiveSession(session);
+      }
       queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
     },
     onError: (error: Error) => {
@@ -251,7 +255,10 @@ export default function Attendance() {
       return res.json();
     },
     onSuccess: (session: AttendanceSession) => {
-      setActiveSession(session);
+      setDailySession(session);
+      if (activeSession?.id === session.id) {
+        setActiveSession(session);
+      }
       queryClient.invalidateQueries({ queryKey: ['course-attendance', selectedCourse] });
     },
     onError: (error: Error) => {
@@ -363,7 +370,7 @@ export default function Attendance() {
     return () => clearInterval(timer);
   }, [activeSession, refreshTokenMutation]);
 
-  // Check for existing active session on course change
+  // Check for existing active session on course change (for QR)
   useEffect(() => {
     if (!selectedCourse || !isFaculty) return;
     
@@ -373,7 +380,9 @@ export default function Attendance() {
         if (res.ok) {
           const session = await res.json();
           setActiveSession(session);
-          generateQRCode(session.token);
+          if (session.token) {
+            generateQRCode(session.token);
+          }
           // Calculate remaining time
           const expiresAt = new Date(session.expiresAt).getTime();
           const now = Date.now();
@@ -390,6 +399,31 @@ export default function Attendance() {
     
     checkActiveSession();
   }, [selectedCourse, isFaculty, generateQRCode]);
+
+  // Automatically fetch/create daily session when course is expanded (for multi-round marking)
+  useEffect(() => {
+    if (!selectedCourse || !isFaculty || !currentUser?.id) return;
+    
+    const fetchDailySession = async () => {
+      try {
+        const res = await fetch(`/api/attendance/sessions/daily/${selectedCourse}`, {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'x-user-id': currentUser.id 
+          },
+        });
+        if (res.ok) {
+          const session = await res.json();
+          setDailySession(session);
+        }
+      } catch (err) {
+        console.error('Error fetching daily session:', err);
+      }
+    };
+    
+    fetchDailySession();
+  }, [selectedCourse, isFaculty, currentUser?.id]);
 
   const handleStartSession = () => {
     if (!selectedCourse || !currentUser?.id) return;
@@ -1941,11 +1975,11 @@ export default function Attendance() {
                         </TabsList>
 
                         <TabsContent value="list" className="animate-in zoom-in-95 duration-300">
-                          {/* Multi-Round Marking Indicator - Only show for this course's session */}
-                          {activeSession && activeSession.courseId === courseItem.id && (
+                          {/* Multi-Round Marking Indicator - Always show for this course's daily session */}
+                          {dailySession && dailySession.courseId === courseItem.id && (
                             <div className={cn(
                               "mb-4 p-4 rounded-lg border-2",
-                              activeSession.isFinalized 
+                              dailySession.isFinalized 
                                 ? "bg-blue-50 dark:bg-blue-900/20 border-blue-300 dark:border-blue-800"
                                 : "bg-amber-50 dark:bg-amber-900/20 border-amber-300 dark:border-amber-800"
                             )}>
@@ -1954,12 +1988,12 @@ export default function Attendance() {
                                   <div className="flex items-center gap-2">
                                     <span className="text-sm font-medium text-muted-foreground">Marking Round:</span>
                                     <div className="flex items-center gap-1">
-                                      {Array.from({ length: activeSession.maxRounds ?? 3 }, (_, i) => i + 1).map((round) => (
+                                      {Array.from({ length: dailySession.maxRounds ?? 3 }, (_, i) => i + 1).map((round) => (
                                         <div 
                                           key={round}
                                           className={cn(
                                             "w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all",
-                                            round <= (activeSession.currentRound || 1)
+                                            round <= (dailySession.currentRound || 1)
                                               ? "bg-primary text-white"
                                               : "bg-muted text-muted-foreground"
                                           )}
@@ -1969,25 +2003,25 @@ export default function Attendance() {
                                       ))}
                                     </div>
                                   </div>
-                                  {activeSession.isFinalized ? (
+                                  {dailySession.isFinalized ? (
                                     <Badge className="bg-blue-600 text-white">
                                       <CheckCircle2 className="w-3 h-3 mr-1" />
                                       Finalized
                                     </Badge>
                                   ) : (
                                     <Badge variant="outline" className="border-amber-500 text-amber-700 dark:text-amber-400">
-                                      Round {activeSession.currentRound || 1} of {activeSession.maxRounds || 3}
+                                      Round {dailySession.currentRound || 1} of {dailySession.maxRounds || 3}
                                     </Badge>
                                   )}
                                 </div>
                                 
-                                {!activeSession.isFinalized && (
+                                {!dailySession.isFinalized && (
                                   <div className="flex items-center gap-2">
-                                    {(activeSession.currentRound || 1) < (activeSession.maxRounds || 3) && (
+                                    {(dailySession.currentRound || 1) < (dailySession.maxRounds || 3) && (
                                       <Button
                                         variant="outline"
                                         size="sm"
-                                        onClick={() => advanceRoundMutation.mutate(activeSession.id)}
+                                        onClick={() => advanceRoundMutation.mutate(dailySession.id)}
                                         disabled={advanceRoundMutation.isPending}
                                         className="gap-2"
                                         data-testid="button-next-round"
@@ -1999,7 +2033,7 @@ export default function Attendance() {
                                     <Button
                                       variant="default"
                                       size="sm"
-                                      onClick={() => finalizeSessionMutation.mutate(activeSession.id)}
+                                      onClick={() => finalizeSessionMutation.mutate(dailySession.id)}
                                       disabled={finalizeSessionMutation.isPending}
                                       className="gap-2 bg-blue-600 hover:bg-blue-700"
                                       data-testid="button-finalize-marking"
@@ -2011,9 +2045,9 @@ export default function Attendance() {
                                 )}
                               </div>
                               
-                              {activeSession.isFinalized && activeSession.finalizedAt && (
+                              {dailySession.isFinalized && dailySession.finalizedAt && (
                                 <p className="text-xs text-muted-foreground mt-2">
-                                  Finalized on {new Date(activeSession.finalizedAt).toLocaleString()}
+                                  Finalized on {new Date(dailySession.finalizedAt).toLocaleString()}
                                 </p>
                               )}
                             </div>
