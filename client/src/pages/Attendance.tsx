@@ -599,9 +599,10 @@ export default function Attendance() {
   const [studentIntents, setStudentIntents] = useState<Record<string, 'attending' | 'not_attending' | 'undecided'>>({});
 
   useEffect(() => {
+    const records: Record<string, 'present' | 'absent' | 'pending'> = {};
+    const intents: Record<string, 'attending' | 'not_attending' | 'undecided'> = {};
+    
     if (courseAttendance.length > 0) {
-      const records: Record<string, 'present' | 'absent' | 'pending'> = {};
-      const intents: Record<string, 'attending' | 'not_attending' | 'undecided'> = {};
       courseAttendance.forEach(record => {
         const status = record.status === 'late' ? 'present' : record.status;
         records[record.studentId] = status as 'present' | 'absent' | 'pending';
@@ -613,9 +614,10 @@ export default function Attendance() {
           intents[record.studentId] = 'attending';
         }
       });
-      setAttendanceRecords(records);
-      setStudentIntents(intents);
     }
+    
+    setAttendanceRecords(records);
+    setStudentIntents(intents);
   }, [courseAttendance]);
 
   const markAttendanceMutation = useMutation({

@@ -703,6 +703,11 @@ export class DbStorage implements IStorage {
     const session = await this.getAttendanceSession(sessionId);
     if (!session) return undefined;
     
+    // Don't allow reset on finalized sessions
+    if (session.isFinalized) {
+      return session;
+    }
+    
     // Delete all attendance records for this course today (regardless of sessionId)
     const today = new Date();
     const startOfDay = new Date(today);
