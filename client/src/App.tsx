@@ -9,6 +9,7 @@ import Emergency from "@/pages/Emergency";
 import UsersPage from "@/pages/Users";
 import Announcements from "@/pages/Announcements";
 import Departments from "@/pages/Departments";
+import DepartmentHierarchy from "@/pages/DepartmentHierarchy";
 import Surveys from "@/pages/Surveys";
 import Courses from "@/pages/Courses";
 import CourseDetail from "@/pages/CourseDetail";
@@ -48,6 +49,9 @@ function Router() {
       </Route>
       <Route path="/departments">
         <Layout><Departments /></Layout>
+      </Route>
+      <Route path="/departments/:id/hierarchy">
+        <Layout><DepartmentHierarchy /></Layout>
       </Route>
       <Route path="/surveys">
         <Layout><Surveys /></Layout>
