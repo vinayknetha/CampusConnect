@@ -37,7 +37,10 @@ import {
   Search,
   GitBranch,
   ChevronRight,
-  ChevronDown
+  ChevronDown,
+  Mail,
+  Briefcase,
+  User
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -131,6 +134,8 @@ export default function DepartmentsPage() {
   const [showHierarchyDialog, setShowHierarchyDialog] = useState(false);
   const [selectedDept, setSelectedDept] = useState<Department | null>(null);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
+  const [showUserProfileDialog, setShowUserProfileDialog] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [assignMode, setAssignMode] = useState<'existing' | 'new'>('existing');
 
   // Form states
@@ -361,6 +366,12 @@ export default function DepartmentsPage() {
     setExpandedNodes(new Set());
   };
 
+  const openUserProfile = (user: User, e?: React.MouseEvent) => {
+    e?.stopPropagation(); // Prevent triggering parent click handlers
+    setSelectedUser(user);
+    setShowUserProfileDialog(true);
+  };
+
   const eligibleUsers = users.filter(u => 
     u.roles.includes('dept_admin') || 
     u.roles.includes('faculty') || 
@@ -572,7 +583,11 @@ export default function DepartmentsPage() {
                           <div className="space-y-2 mb-3">
                             {deptAdmins.map(admin => (
                               <div key={admin.id} className="flex items-center gap-3 p-2 bg-background rounded-lg">
-                                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                                <div 
+                                  className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-primary hover:ring-offset-2 transition-all"
+                                  onClick={() => openUserProfile(admin)}
+                                  title={`View ${admin.name}'s profile`}
+                                >
                                   {admin.avatar ? (
                                     <img src={admin.avatar} alt={admin.name} className="w-full h-full rounded-full object-cover" />
                                   ) : (
@@ -889,7 +904,11 @@ export default function DepartmentsPage() {
                       </div>
                       
                       {/* Avatar */}
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                      <div 
+                        className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-primary hover:ring-offset-2 transition-all"
+                        onClick={(e) => openUserProfile(node.user, e)}
+                        title={`View ${node.user.name}'s profile`}
+                      >
                         {node.user.avatar ? (
                           <img src={node.user.avatar} alt={node.user.name} className="w-full h-full rounded-full object-cover" />
                         ) : (
@@ -985,6 +1004,124 @@ export default function DepartmentsPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowHierarchyDialog(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* User Profile Dialog */}
+      <Dialog open={showUserProfileDialog} onOpenChange={setShowUserProfileDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <User className="w-5 h-5" />
+              User Profile
+            </DialogTitle>
+          </DialogHeader>
+          {selectedUser && (
+            <div className="py-4">
+              {/* Profile Header */}
+              <div className="flex flex-col items-center text-center mb-6">
+                <div className="w-24 h-24 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-3xl font-bold mb-4">
+                  {selectedUser.avatar ? (
+                    <img src={selectedUser.avatar} alt={selectedUser.name} className="w-full h-full rounded-full object-cover" />
+                  ) : (
+                    selectedUser.name.charAt(0)
+                  )}
+                </div>
+                <h3 className="text-xl font-semibold">{selectedUser.name}</h3>
+                <p className="text-muted-foreground">{selectedUser.title || 'No title'}</p>
+                <div className="flex gap-2 mt-3 flex-wrap justify-center">
+                  {selectedUser.roles.map(role => (
+                    <Badge 
+                      key={role} 
+                      variant="secondary" 
+                      className={cn(
+                        "text-xs",
+                        role === 'super_admin' && "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
+                        role === 'dept_admin' && "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
+                        role === 'faculty' && "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+                        role === 'staff' && "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300",
+                        role === 'student' && "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"
+                      )}
+                    >
+                      {role.replace('_', ' ')}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+
+              {/* Profile Details */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                  <Mail className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">Email</p>
+                    <p className="text-sm font-medium truncate">{selectedUser.email}</p>
+                  </div>
+                </div>
+                
+                {selectedUser.dept && (
+                  <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                    <Building2 className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">Department</p>
+                      <p className="text-sm font-medium truncate">{selectedUser.dept}</p>
+                    </div>
+                  </div>
+                )}
+
+                {selectedUser.title && (
+                  <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                    <Briefcase className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">Position</p>
+                      <p className="text-sm font-medium truncate">{selectedUser.title}</p>
+                    </div>
+                  </div>
+                )}
+
+                {selectedUser.reportsTo && (() => {
+                  const manager = users.find(u => u.id === selectedUser.reportsTo);
+                  return manager ? (
+                    <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                      <Users className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-muted-foreground">Reports To</p>
+                        <p className="text-sm font-medium truncate">{manager.name}</p>
+                      </div>
+                      <div 
+                        className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-xs font-bold cursor-pointer hover:ring-2 hover:ring-primary hover:ring-offset-2 transition-all"
+                        onClick={() => openUserProfile(manager)}
+                        title={`View ${manager.name}'s profile`}
+                      >
+                        {manager.avatar ? (
+                          <img src={manager.avatar} alt={manager.name} className="w-full h-full rounded-full object-cover" />
+                        ) : (
+                          manager.name.charAt(0)
+                        )}
+                      </div>
+                    </div>
+                  ) : null;
+                })()}
+
+                {/* Status */}
+                <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                  <div className={cn(
+                    "w-3 h-3 rounded-full flex-shrink-0",
+                    selectedUser.isActive ? "bg-green-500" : "bg-red-500"
+                  )} />
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">Status</p>
+                    <p className="text-sm font-medium">{selectedUser.isActive ? 'Active' : 'Inactive'}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowUserProfileDialog(false)}>
               Close
             </Button>
           </DialogFooter>
