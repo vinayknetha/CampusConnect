@@ -124,6 +124,7 @@ export default function DepartmentsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showNewDeptDialog, setShowNewDeptDialog] = useState(false);
   const [showAssignAdminDialog, setShowAssignAdminDialog] = useState(false);
+  const [showEditDeptDialog, setShowEditDeptDialog] = useState(false);
   const [selectedDept, setSelectedDept] = useState<Department | null>(null);
   const [assignMode, setAssignMode] = useState<'existing' | 'new'>('existing');
 
@@ -131,6 +132,11 @@ export default function DepartmentsPage() {
   const [newDeptName, setNewDeptName] = useState('');
   const [newDeptCode, setNewDeptCode] = useState('');
   const [newDeptDescription, setNewDeptDescription] = useState('');
+  
+  // Edit form states
+  const [editDeptName, setEditDeptName] = useState('');
+  const [editDeptCode, setEditDeptCode] = useState('');
+  const [editDeptDescription, setEditDeptDescription] = useState('');
   const [selectedUserId, setSelectedUserId] = useState('');
   
   // New user form
@@ -210,6 +216,27 @@ export default function DepartmentsPage() {
       code: newDeptCode.toUpperCase(),
       description: newDeptDescription || undefined,
     });
+  };
+
+  const handleEditDepartment = () => {
+    if (!selectedDept || !editDeptName || !editDeptCode) return;
+    updateDeptMutation.mutate({
+      id: selectedDept.id,
+      data: {
+        name: editDeptName,
+        code: editDeptCode.toUpperCase(),
+        description: editDeptDescription || undefined,
+      }
+    });
+    setShowEditDeptDialog(false);
+  };
+
+  const openEditDialog = (dept: Department) => {
+    setSelectedDept(dept);
+    setEditDeptName(dept.name);
+    setEditDeptCode(dept.code);
+    setEditDeptDescription(dept.description || '');
+    setShowEditDeptDialog(true);
   };
 
   const handleAssignAdmin = () => {
@@ -422,20 +449,20 @@ export default function DepartmentsPage() {
       </div>
 
       {/* Departments Grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2">
         {filteredDepartments.map(dept => {
           const stats = getDeptStats(dept);
           const head = getDeptHead(dept);
 
           return (
-            <Card key={dept.id} className="hover:shadow-md transition-shadow" data-testid={`dept-card-${dept.id}`}>
-              <CardHeader className="pb-2">
+            <Card key={dept.id} className="hover:shadow-lg transition-shadow" data-testid={`dept-card-${dept.id}`}>
+              <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
-                  <div>
-                    <Badge variant="outline" className="mb-2">{dept.code}</Badge>
-                    <CardTitle className="text-lg">{dept.name}</CardTitle>
+                  <div className="flex-1">
+                    <Badge variant="outline" className="mb-2 text-sm px-3 py-1">{dept.code}</Badge>
+                    <CardTitle className="text-xl mt-2">{dept.name}</CardTitle>
                     {dept.description && (
-                      <CardDescription className="mt-1 line-clamp-2">
+                      <CardDescription className="mt-2 line-clamp-3 text-sm">
                         {dept.description}
                       </CardDescription>
                     )}
@@ -455,7 +482,7 @@ export default function DepartmentsPage() {
                         <UserPlus className="w-4 h-4 mr-2" />
                         Assign Admin
                       </DropdownMenuItem>
-                      <DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => openEditDialog(dept)}>
                         <Edit className="w-4 h-4 mr-2" />
                         Edit Department
                       </DropdownMenuItem>
@@ -463,13 +490,13 @@ export default function DepartmentsPage() {
                   </DropdownMenu>
                 </div>
               </CardHeader>
-              <CardContent>
+              <CardContent className="pt-4">
                 {/* Department Head */}
-                <div className="mb-4 p-3 bg-muted/50 rounded-lg">
-                  <p className="text-xs text-muted-foreground mb-2">Department Head</p>
+                <div className="mb-5 p-4 bg-muted/50 rounded-lg">
+                  <p className="text-sm font-medium text-muted-foreground mb-3">Department Head</p>
                   {head ? (
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-xs font-bold">
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold">
                         {head.avatar ? (
                           <img src={head.avatar} alt={head.name} className="w-full h-full rounded-full object-cover" />
                         ) : (
@@ -477,14 +504,14 @@ export default function DepartmentsPage() {
                         )}
                       </div>
                       <div>
-                        <p className="text-sm font-medium">{head.name}</p>
-                        <p className="text-xs text-muted-foreground">{head.title}</p>
+                        <p className="font-medium text-base">{head.name}</p>
+                        <p className="text-sm text-muted-foreground">{head.title}</p>
                       </div>
                     </div>
                   ) : (
                     <Button 
                       variant="outline" 
-                      size="sm" 
+                      size="default" 
                       className="w-full gap-2"
                       onClick={() => {
                         setSelectedDept(dept);
@@ -499,18 +526,18 @@ export default function DepartmentsPage() {
                 </div>
 
                 {/* Stats */}
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2 bg-amber-50 dark:bg-amber-950/20 rounded-lg">
-                    <p className="text-lg font-bold text-amber-600">{stats.faculty}</p>
-                    <p className="text-xs text-muted-foreground">Faculty</p>
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="p-4 bg-amber-50 dark:bg-amber-950/20 rounded-lg">
+                    <p className="text-2xl font-bold text-amber-600">{stats.faculty}</p>
+                    <p className="text-sm text-muted-foreground">Faculty</p>
                   </div>
-                  <div className="p-2 bg-teal-50 dark:bg-teal-950/20 rounded-lg">
-                    <p className="text-lg font-bold text-teal-600">{stats.staff}</p>
-                    <p className="text-xs text-muted-foreground">Staff</p>
+                  <div className="p-4 bg-teal-50 dark:bg-teal-950/20 rounded-lg">
+                    <p className="text-2xl font-bold text-teal-600">{stats.staff}</p>
+                    <p className="text-sm text-muted-foreground">Staff</p>
                   </div>
-                  <div className="p-2 bg-green-50 dark:bg-green-950/20 rounded-lg">
-                    <p className="text-lg font-bold text-green-600">{stats.students}</p>
-                    <p className="text-xs text-muted-foreground">Students</p>
+                  <div className="p-4 bg-green-50 dark:bg-green-950/20 rounded-lg">
+                    <p className="text-2xl font-bold text-green-600">{stats.students}</p>
+                    <p className="text-sm text-muted-foreground">Students</p>
                   </div>
                 </div>
               </CardContent>
@@ -649,6 +676,64 @@ export default function DepartmentsPage() {
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               )}
               Assign Admin
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Department Dialog */}
+      <Dialog open={showEditDeptDialog} onOpenChange={setShowEditDeptDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Department</DialogTitle>
+            <DialogDescription>
+              Update the department information.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-dept-name">Department Name</Label>
+              <Input 
+                id="edit-dept-name"
+                placeholder="e.g., Computer Science"
+                value={editDeptName}
+                onChange={(e) => setEditDeptName(e.target.value)}
+                data-testid="input-edit-dept-name"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-dept-code">Department Code</Label>
+              <Input 
+                id="edit-dept-code"
+                placeholder="e.g., CS"
+                value={editDeptCode}
+                onChange={(e) => setEditDeptCode(e.target.value.toUpperCase())}
+                maxLength={10}
+                data-testid="input-edit-dept-code"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-dept-desc">Description (Optional)</Label>
+              <Textarea 
+                id="edit-dept-desc"
+                placeholder="Brief description of the department..."
+                value={editDeptDescription}
+                onChange={(e) => setEditDeptDescription(e.target.value)}
+                data-testid="input-edit-dept-description"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowEditDeptDialog(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleEditDepartment}
+              disabled={!editDeptName || !editDeptCode || updateDeptMutation.isPending}
+              data-testid="submit-edit-department-btn"
+            >
+              {updateDeptMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Save Changes
             </Button>
           </DialogFooter>
         </DialogContent>
