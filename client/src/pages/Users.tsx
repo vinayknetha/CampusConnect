@@ -20,7 +20,9 @@ import {
   BookOpen,
   Loader2,
   AlertCircle,
-  Clipboard
+  Clipboard,
+  Mail,
+  Shield
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -31,6 +33,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 
 interface User {
   id: string;
@@ -108,9 +120,11 @@ interface UserCardProps {
   hasChildren?: boolean;
   childCount?: string;
   compact?: boolean;
+  onViewProfile?: (user: User, e?: React.MouseEvent) => void;
+  onEditPermissions?: (user: User, e?: React.MouseEvent) => void;
 }
 
-const UserCard = ({ user, isExpanded, onToggle, hasChildren, childCount, compact }: UserCardProps) => {
+const UserCard = ({ user, isExpanded, onToggle, hasChildren, childCount, compact, onViewProfile, onEditPermissions }: UserCardProps) => {
   const primaryRole = getPrimaryRole(user.roles);
   const config = roleConfig[primaryRole as keyof typeof roleConfig];
   const RoleIcon = config?.icon || UserIcon;
@@ -142,11 +156,18 @@ const UserCard = ({ user, isExpanded, onToggle, hasChildren, childCount, compact
         <div className="w-6 shrink-0" />
       )}
 
-      <div className={cn(
-        "rounded-full flex items-center justify-center text-white font-bold shrink-0",
-        compact ? "w-8 h-8 text-sm" : "w-10 h-10",
-        `bg-gradient-to-br ${config?.bgGradient || 'from-gray-500 to-gray-700'}`
-      )}>
+      <div 
+        className={cn(
+          "rounded-full flex items-center justify-center text-white font-bold shrink-0 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all",
+          compact ? "w-8 h-8 text-sm" : "w-10 h-10",
+          `bg-gradient-to-br ${config?.bgGradient || 'from-gray-500 to-gray-700'}`
+        )}
+        onClick={(e) => {
+          e.stopPropagation();
+          onViewProfile?.(user, e);
+        }}
+        data-testid={`avatar-${user.id}`}
+      >
         {user.avatar ? (
           <img src={user.avatar} alt={user.name} className="w-full h-full rounded-full object-cover" />
         ) : (
@@ -188,8 +209,12 @@ const UserCard = ({ user, isExpanded, onToggle, hasChildren, childCount, compact
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuLabel>Actions</DropdownMenuLabel>
-          <DropdownMenuItem>View Profile</DropdownMenuItem>
-          <DropdownMenuItem>Edit Permissions</DropdownMenuItem>
+          <DropdownMenuItem onClick={(e) => onViewProfile?.(user, e)} data-testid={`view-profile-${user.id}`}>
+            View Profile
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={(e) => onEditPermissions?.(user, e)} data-testid={`edit-permissions-${user.id}`}>
+            Edit Permissions
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem className="text-destructive">Deactivate User</DropdownMenuItem>
         </DropdownMenuContent>
@@ -203,6 +228,10 @@ export default function UsersPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string | null>(null);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
+  const [showUserProfileDialog, setShowUserProfileDialog] = useState(false);
+  const [showEditPermissionsDialog, setShowEditPermissionsDialog] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [editedRoles, setEditedRoles] = useState<string[]>([]);
   
   const isSuperAdmin = currentRole === 'super_admin';
   const isDeptAdmin = currentRole === 'dept_admin';
@@ -231,6 +260,27 @@ export default function UsersPage() {
 
   const collapseAll = () => {
     setExpandedNodes(new Set());
+  };
+
+  const openUserProfile = (user: User, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setSelectedUser(user);
+    setShowUserProfileDialog(true);
+  };
+
+  const openEditPermissions = (user: User, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setSelectedUser(user);
+    setEditedRoles([...user.roles]);
+    setShowEditPermissionsDialog(true);
+  };
+
+  const handleRoleToggle = (role: string) => {
+    setEditedRoles(prev => 
+      prev.includes(role) 
+        ? prev.filter(r => r !== role) 
+        : [...prev, role]
+    );
   };
 
   const hierarchy = useMemo(() => {
@@ -447,7 +497,7 @@ export default function UsersPage() {
                 {searchQuery && ` matching "${searchQuery}"`}
               </p>
               {filteredUsers.map(user => (
-                <UserCard key={user.id} user={user} />
+                <UserCard key={user.id} user={user} onViewProfile={openUserProfile} onEditPermissions={openEditPermissions} />
               ))}
             </div>
           ) : isDeptAdmin ? (
@@ -478,7 +528,7 @@ export default function UsersPage() {
                         </h3>
                         <div className="space-y-2">
                           {myTeam.staff.map(s => (
-                            <UserCard key={s.id} user={s} />
+                            <UserCard key={s.id} user={s} onViewProfile={openUserProfile} onEditPermissions={openEditPermissions} />
                           ))}
                         </div>
                       </div>
@@ -505,6 +555,8 @@ export default function UsersPage() {
                                   isExpanded={isFacultyExpanded}
                                   onToggle={() => toggleNode(f.id)}
                                   childCount={hasFacultyStudents ? `${students.length} Students` : undefined}
+                                  onViewProfile={openUserProfile}
+                                  onEditPermissions={openEditPermissions}
                                 />
 
                                 {/* Students under Faculty */}
@@ -515,7 +567,7 @@ export default function UsersPage() {
                                       Students ({students.length})
                                     </h4>
                                     {students.map(student => (
-                                      <UserCard key={student.id} user={student} compact />
+                                      <UserCard key={student.id} user={student} compact onViewProfile={openUserProfile} onEditPermissions={openEditPermissions} />
                                     ))}
                                   </div>
                                 )}
@@ -547,6 +599,8 @@ export default function UsersPage() {
                       isExpanded={expandedNodes.has('super_admins')}
                       onToggle={() => toggleNode('super_admins')}
                       childCount={`${hierarchy.deptAdmins.length} Dept Admins`}
+                      onViewProfile={openUserProfile}
+                      onEditPermissions={openEditPermissions}
                     />
                   ))}
                 </div>
@@ -573,6 +627,8 @@ export default function UsersPage() {
                             isExpanded={isExpanded}
                             onToggle={() => toggleNode(deptAdmin.id)}
                             childCount={hasChildren ? `${staff.length} Staff, ${faculty.length} Faculty` : undefined}
+                            onViewProfile={openUserProfile}
+                            onEditPermissions={openEditPermissions}
                           />
 
                           {/* Level 3: Staff and Faculty side by side */}
@@ -588,7 +644,7 @@ export default function UsersPage() {
                                     </h4>
                                     <div className="space-y-2">
                                       {staff.map(s => (
-                                        <UserCard key={s.id} user={s} compact />
+                                        <UserCard key={s.id} user={s} compact onViewProfile={openUserProfile} onEditPermissions={openEditPermissions} />
                                       ))}
                                     </div>
                                   </div>
@@ -616,6 +672,8 @@ export default function UsersPage() {
                                               isExpanded={isFacultyExpanded}
                                               onToggle={() => toggleNode(f.id)}
                                               childCount={hasFacultyStudents ? `${students.length} Students` : undefined}
+                                              onViewProfile={openUserProfile}
+                                              onEditPermissions={openEditPermissions}
                                             />
 
                                             {/* Level 4: Students under Faculty */}
@@ -626,7 +684,7 @@ export default function UsersPage() {
                                                   Students ({students.length})
                                                 </h5>
                                                 {students.map(student => (
-                                                  <UserCard key={student.id} user={student} compact />
+                                                  <UserCard key={student.id} user={student} compact onViewProfile={openUserProfile} onEditPermissions={openEditPermissions} />
                                                 ))}
                                               </div>
                                             )}
@@ -657,6 +715,151 @@ export default function UsersPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={showUserProfileDialog} onOpenChange={setShowUserProfileDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserIcon className="w-5 h-5" />
+              User Profile
+            </DialogTitle>
+            <DialogDescription>View user details and information</DialogDescription>
+          </DialogHeader>
+          {selectedUser && (
+            <div className="py-4">
+              <div className="flex flex-col items-center text-center mb-6">
+                <div className="w-24 h-24 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-3xl font-bold mb-4">
+                  {selectedUser.avatar ? (
+                    <img src={selectedUser.avatar} alt={selectedUser.name} className="w-full h-full rounded-full object-cover" />
+                  ) : (
+                    selectedUser.name.charAt(0)
+                  )}
+                </div>
+                <h3 className="text-xl font-semibold">{selectedUser.name}</h3>
+                <p className="text-muted-foreground">{selectedUser.title || 'No title'}</p>
+                <div className="flex gap-2 mt-3 flex-wrap justify-center">
+                  {selectedUser.roles.map(role => (
+                    <Badge 
+                      key={role} 
+                      variant="secondary" 
+                      className={cn(
+                        "text-xs",
+                        role === 'super_admin' && "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
+                        role === 'dept_admin' && "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
+                        role === 'faculty' && "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+                        role === 'staff' && "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300",
+                        role === 'student' && "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"
+                      )}
+                    >
+                      {role.replace('_', ' ')}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                  <Mail className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">Email</p>
+                    <p className="text-sm font-medium truncate">{selectedUser.email}</p>
+                  </div>
+                </div>
+                
+                {selectedUser.dept && (
+                  <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                    <Building2 className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">Department</p>
+                      <p className="text-sm font-medium">{selectedUser.dept}</p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                  <div className={cn(
+                    "w-2 h-2 rounded-full",
+                    selectedUser.isActive !== false ? "bg-green-500" : "bg-gray-400"
+                  )} />
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">Status</p>
+                    <p className="text-sm font-medium">{selectedUser.isActive !== false ? 'Active' : 'Inactive'}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowUserProfileDialog(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showEditPermissionsDialog} onOpenChange={setShowEditPermissionsDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Shield className="w-5 h-5" />
+              Edit Permissions
+            </DialogTitle>
+            <DialogDescription>Manage user roles and permissions</DialogDescription>
+          </DialogHeader>
+          {selectedUser && (
+            <div className="py-4">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-lg font-bold">
+                  {selectedUser.avatar ? (
+                    <img src={selectedUser.avatar} alt={selectedUser.name} className="w-full h-full rounded-full object-cover" />
+                  ) : (
+                    selectedUser.name.charAt(0)
+                  )}
+                </div>
+                <div>
+                  <h3 className="font-semibold">{selectedUser.name}</h3>
+                  <p className="text-sm text-muted-foreground">{selectedUser.email}</p>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <p className="text-sm font-medium">Assign Roles</p>
+                <div className="space-y-3">
+                  {Object.entries(roleConfig).map(([role, config]) => (
+                    <div key={role} className="flex items-center space-x-3 p-3 rounded-lg border hover:bg-muted/50 transition-colors">
+                      <Checkbox 
+                        id={`role-${role}`}
+                        checked={editedRoles.includes(role)}
+                        onCheckedChange={() => handleRoleToggle(role)}
+                        data-testid={`checkbox-${role}`}
+                      />
+                      <div className="flex items-center gap-2 flex-1">
+                        <div className={cn("p-1.5 rounded", config.color.split(' ')[0])}>
+                          <config.icon className={cn("w-4 h-4", config.color.split(' ')[1])} />
+                        </div>
+                        <Label htmlFor={`role-${role}`} className="cursor-pointer font-medium">
+                          {config.label}
+                        </Label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setShowEditPermissionsDialog(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => {
+              console.log('Saving permissions:', editedRoles);
+              setShowEditPermissionsDialog(false);
+            }}>
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
