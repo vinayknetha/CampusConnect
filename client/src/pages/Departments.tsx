@@ -36,7 +36,8 @@ import {
   MoreHorizontal,
   Search,
   GitBranch,
-  ChevronRight
+  ChevronRight,
+  ChevronDown
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -129,6 +130,7 @@ export default function DepartmentsPage() {
   const [showEditDeptDialog, setShowEditDeptDialog] = useState(false);
   const [showHierarchyDialog, setShowHierarchyDialog] = useState(false);
   const [selectedDept, setSelectedDept] = useState<Department | null>(null);
+  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
   const [assignMode, setAssignMode] = useState<'existing' | 'new'>('existing');
 
   // Form states
@@ -332,7 +334,31 @@ export default function DepartmentsPage() {
 
   const openHierarchyDialog = (dept: Department) => {
     setSelectedDept(dept);
+    setExpandedNodes(new Set()); // Reset expanded state
     setShowHierarchyDialog(true);
+  };
+
+  const toggleNodeExpanded = (nodeId: string) => {
+    setExpandedNodes(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(nodeId)) {
+        newSet.delete(nodeId);
+      } else {
+        newSet.add(nodeId);
+      }
+      return newSet;
+    });
+  };
+
+  const expandAllNodes = (nodes: { user: User; children: any[] }[]) => {
+    const getAllIds = (nodeList: { user: User; children: any[] }[]): string[] => {
+      return nodeList.flatMap(n => [n.user.id, ...getAllIds(n.children)]);
+    };
+    setExpandedNodes(new Set(getAllIds(nodes)));
+  };
+
+  const collapseAllNodes = () => {
+    setExpandedNodes(new Set());
   };
 
   const eligibleUsers = users.filter(u => 
@@ -810,14 +836,14 @@ export default function DepartmentsPage() {
 
       {/* Hierarchy Dialog */}
       <Dialog open={showHierarchyDialog} onOpenChange={setShowHierarchyDialog}>
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <GitBranch className="w-5 h-5" />
               {selectedDept?.name} - Organization Hierarchy
             </DialogTitle>
             <DialogDescription>
-              View the reporting structure within this department
+              Click on any person with subordinates to expand or collapse their team
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
@@ -829,61 +855,94 @@ export default function DepartmentsPage() {
                 children: HierarchyNode[];
               }
 
-              const renderNode = (node: HierarchyNode, level: number = 0): JSX.Element => (
-                <div key={node.user.id} className="relative">
-                  <div 
-                    className={cn(
-                      "flex items-center gap-3 p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors",
-                      level === 0 && "border-primary/30 bg-primary/5"
-                    )}
-                    style={{ marginLeft: `${level * 24}px` }}
-                  >
-                    {level > 0 && (
-                      <div className="absolute left-0 top-1/2 w-4 h-px bg-border" style={{ marginLeft: `${(level - 1) * 24 + 12}px` }} />
-                    )}
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
-                      {node.user.avatar ? (
-                        <img src={node.user.avatar} alt={node.user.name} className="w-full h-full rounded-full object-cover" />
-                      ) : (
-                        node.user.name.charAt(0)
+              const countAllChildren = (node: HierarchyNode): number => {
+                return node.children.length + node.children.reduce((sum, child) => sum + countAllChildren(child), 0);
+              };
+
+              const renderNode = (node: HierarchyNode, level: number = 0): JSX.Element => {
+                const hasChildren = node.children.length > 0;
+                const isExpanded = expandedNodes.has(node.user.id);
+                const totalSubordinates = countAllChildren(node);
+
+                return (
+                  <div key={node.user.id} className="relative">
+                    <div 
+                      className={cn(
+                        "flex items-center gap-3 p-3 rounded-lg border bg-card transition-colors",
+                        level === 0 && "border-primary/30 bg-primary/5",
+                        hasChildren && "cursor-pointer hover:bg-muted/50"
                       )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm truncate">{node.user.name}</p>
-                      <p className="text-xs text-muted-foreground truncate">{node.user.title || 'No title'}</p>
-                    </div>
-                    <div className="flex gap-1 flex-shrink-0">
-                      {node.user.roles.map(role => (
-                        <Badge 
-                          key={role} 
-                          variant="secondary" 
-                          className={cn(
-                            "text-xs",
-                            role === 'dept_admin' && "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
-                            role === 'faculty' && "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-                            role === 'staff' && "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300",
-                            role === 'student' && "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"
-                          )}
-                        >
-                          {role.replace('_', ' ')}
+                      style={{ marginLeft: `${level * 28}px` }}
+                      onClick={hasChildren ? () => toggleNodeExpanded(node.user.id) : undefined}
+                    >
+                      {/* Expand/Collapse Icon */}
+                      <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
+                        {hasChildren ? (
+                          isExpanded ? (
+                            <ChevronDown className="w-5 h-5 text-primary" />
+                          ) : (
+                            <ChevronRight className="w-5 h-5 text-muted-foreground" />
+                          )
+                        ) : (
+                          <div className="w-2 h-2 rounded-full bg-muted-foreground/30" />
+                        )}
+                      </div>
+                      
+                      {/* Avatar */}
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                        {node.user.avatar ? (
+                          <img src={node.user.avatar} alt={node.user.name} className="w-full h-full rounded-full object-cover" />
+                        ) : (
+                          node.user.name.charAt(0)
+                        )}
+                      </div>
+                      
+                      {/* Name and Title */}
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm truncate">{node.user.name}</p>
+                        <p className="text-xs text-muted-foreground truncate">{node.user.title || 'No title'}</p>
+                      </div>
+                      
+                      {/* Subordinate Count Badge */}
+                      {hasChildren && (
+                        <Badge variant="outline" className="text-xs flex-shrink-0">
+                          {totalSubordinates} {totalSubordinates === 1 ? 'person' : 'people'}
                         </Badge>
-                      ))}
+                      )}
+                      
+                      {/* Role Badges */}
+                      <div className="flex gap-1 flex-shrink-0">
+                        {node.user.roles.map(role => (
+                          <Badge 
+                            key={role} 
+                            variant="secondary" 
+                            className={cn(
+                              "text-xs",
+                              role === 'dept_admin' && "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
+                              role === 'faculty' && "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+                              role === 'staff' && "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300",
+                              role === 'student' && "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"
+                            )}
+                          >
+                            {role.replace('_', ' ')}
+                          </Badge>
+                        ))}
+                      </div>
                     </div>
-                    {node.children.length > 0 && (
-                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                    
+                    {/* Children (only show if expanded) */}
+                    {hasChildren && isExpanded && (
+                      <div className="mt-2 space-y-2 relative">
+                        <div 
+                          className="absolute left-0 top-0 bottom-4 w-px bg-border" 
+                          style={{ marginLeft: `${level * 28 + 14}px` }} 
+                        />
+                        {node.children.map(child => renderNode(child, level + 1))}
+                      </div>
                     )}
                   </div>
-                  {node.children.length > 0 && (
-                    <div className="mt-2 space-y-2 relative">
-                      <div 
-                        className="absolute left-0 top-0 bottom-4 w-px bg-border" 
-                        style={{ marginLeft: `${level * 24 + 12}px` }} 
-                      />
-                      {node.children.map(child => renderNode(child, level + 1))}
-                    </div>
-                  )}
-                </div>
-              );
+                );
+              };
 
               if (hierarchy.length === 0) {
                 return (
@@ -895,9 +954,32 @@ export default function DepartmentsPage() {
               }
 
               return (
-                <div className="space-y-3">
-                  {hierarchy.map(node => renderNode(node, 0))}
-                </div>
+                <>
+                  {/* Expand/Collapse All Buttons */}
+                  <div className="flex gap-2 mb-4">
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => expandAllNodes(hierarchy)}
+                      className="gap-1"
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                      Expand All
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={collapseAllNodes}
+                      className="gap-1"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                      Collapse All
+                    </Button>
+                  </div>
+                  <div className="space-y-3">
+                    {hierarchy.map(node => renderNode(node, 0))}
+                  </div>
+                </>
               );
             })()}
           </div>
