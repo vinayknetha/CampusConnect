@@ -34,7 +34,9 @@ import {
   UserPlus,
   Edit,
   MoreHorizontal,
-  Search
+  Search,
+  GitBranch,
+  ChevronRight
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -125,6 +127,7 @@ export default function DepartmentsPage() {
   const [showNewDeptDialog, setShowNewDeptDialog] = useState(false);
   const [showAssignAdminDialog, setShowAssignAdminDialog] = useState(false);
   const [showEditDeptDialog, setShowEditDeptDialog] = useState(false);
+  const [showHierarchyDialog, setShowHierarchyDialog] = useState(false);
   const [selectedDept, setSelectedDept] = useState<Department | null>(null);
   const [assignMode, setAssignMode] = useState<'existing' | 'new'>('existing');
 
@@ -289,6 +292,46 @@ export default function DepartmentsPage() {
   const getDeptHead = (dept: Department) => {
     if (!dept.headId) return null;
     return users.find(u => u.id === dept.headId);
+  };
+
+  // Build hierarchy tree for a department
+  const getDeptHierarchy = (dept: Department) => {
+    const deptUsers = users.filter(u => u.dept === dept.name);
+    
+    // Find root users (those who don't report to anyone in this dept, or report to dept head)
+    const findChildren = (parentId: string | null): User[] => {
+      return deptUsers.filter(u => u.reportsTo === parentId);
+    };
+
+    // Build tree structure
+    interface HierarchyNode {
+      user: User;
+      children: HierarchyNode[];
+    }
+
+    const buildTree = (user: User): HierarchyNode => {
+      const children = findChildren(user.id);
+      return {
+        user,
+        children: children.map(child => buildTree(child))
+      };
+    };
+
+    // Find top-level users (dept head or those without a manager in dept)
+    const topLevel = deptUsers.filter(u => {
+      if (dept.headId && u.id === dept.headId) return true;
+      if (!u.reportsTo) return true;
+      // Check if their manager is outside this department
+      const manager = users.find(m => m.id === u.reportsTo);
+      return !manager || manager.dept !== dept.name;
+    });
+
+    return topLevel.map(u => buildTree(u));
+  };
+
+  const openHierarchyDialog = (dept: Department) => {
+    setSelectedDept(dept);
+    setShowHierarchyDialog(true);
   };
 
   const eligibleUsers = users.filter(u => 
@@ -540,6 +583,17 @@ export default function DepartmentsPage() {
                     <p className="text-sm text-muted-foreground">Students</p>
                   </div>
                 </div>
+
+                {/* Hierarchy Button */}
+                <Button 
+                  variant="outline" 
+                  className="w-full mt-4 gap-2"
+                  onClick={() => openHierarchyDialog(dept)}
+                  data-testid={`hierarchy-btn-${dept.id}`}
+                >
+                  <GitBranch className="w-4 h-4" />
+                  View Hierarchy
+                </Button>
               </CardContent>
             </Card>
           );
@@ -734,6 +788,107 @@ export default function DepartmentsPage() {
             >
               {updateDeptMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Hierarchy Dialog */}
+      <Dialog open={showHierarchyDialog} onOpenChange={setShowHierarchyDialog}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <GitBranch className="w-5 h-5" />
+              {selectedDept?.name} - Organization Hierarchy
+            </DialogTitle>
+            <DialogDescription>
+              View the reporting structure within this department
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            {selectedDept && (() => {
+              const hierarchy = getDeptHierarchy(selectedDept);
+              
+              interface HierarchyNode {
+                user: User;
+                children: HierarchyNode[];
+              }
+
+              const renderNode = (node: HierarchyNode, level: number = 0): JSX.Element => (
+                <div key={node.user.id} className="relative">
+                  <div 
+                    className={cn(
+                      "flex items-center gap-3 p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors",
+                      level === 0 && "border-primary/30 bg-primary/5"
+                    )}
+                    style={{ marginLeft: `${level * 24}px` }}
+                  >
+                    {level > 0 && (
+                      <div className="absolute left-0 top-1/2 w-4 h-px bg-border" style={{ marginLeft: `${(level - 1) * 24 + 12}px` }} />
+                    )}
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                      {node.user.avatar ? (
+                        <img src={node.user.avatar} alt={node.user.name} className="w-full h-full rounded-full object-cover" />
+                      ) : (
+                        node.user.name.charAt(0)
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-sm truncate">{node.user.name}</p>
+                      <p className="text-xs text-muted-foreground truncate">{node.user.title || 'No title'}</p>
+                    </div>
+                    <div className="flex gap-1 flex-shrink-0">
+                      {node.user.roles.map(role => (
+                        <Badge 
+                          key={role} 
+                          variant="secondary" 
+                          className={cn(
+                            "text-xs",
+                            role === 'dept_admin' && "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
+                            role === 'faculty' && "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+                            role === 'staff' && "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300",
+                            role === 'student' && "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"
+                          )}
+                        >
+                          {role.replace('_', ' ')}
+                        </Badge>
+                      ))}
+                    </div>
+                    {node.children.length > 0 && (
+                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                    )}
+                  </div>
+                  {node.children.length > 0 && (
+                    <div className="mt-2 space-y-2 relative">
+                      <div 
+                        className="absolute left-0 top-0 bottom-4 w-px bg-border" 
+                        style={{ marginLeft: `${level * 24 + 12}px` }} 
+                      />
+                      {node.children.map(child => renderNode(child, level + 1))}
+                    </div>
+                  )}
+                </div>
+              );
+
+              if (hierarchy.length === 0) {
+                return (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <Users className="w-12 h-12 mx-auto mb-4 opacity-40" />
+                    <p>No users found in this department</p>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-3">
+                  {hierarchy.map(node => renderNode(node, 0))}
+                </div>
+              );
+            })()}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowHierarchyDialog(false)}>
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>
