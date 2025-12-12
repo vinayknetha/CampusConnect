@@ -493,7 +493,7 @@ export default function DepartmentsPage() {
       </div>
 
       {/* Departments Grid */}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 grid-cols-1">
         {filteredDepartments.map(dept => {
           const stats = getDeptStats(dept);
           const head = getDeptHead(dept);
