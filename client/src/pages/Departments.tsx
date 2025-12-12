@@ -274,7 +274,7 @@ export default function DepartmentsPage() {
         email: newUserEmail,
         password: 'password123', // Default password
         roles: [newUserRole],
-        title: newUserTitle || 'Department Head',
+        title: newUserTitle || 'Department Admin',
         dept: selectedDept.name,
         isActive: true,
       });
@@ -535,9 +535,9 @@ export default function DepartmentsPage() {
                 </div>
               </CardHeader>
               <CardContent className="pt-4">
-                {/* Department Head */}
+                {/* Department Admin */}
                 <div className="mb-5 p-4 bg-muted/50 rounded-lg">
-                  <p className="text-sm font-medium text-muted-foreground mb-3">Department Head</p>
+                  <p className="text-sm font-medium text-muted-foreground mb-3">Department Admin</p>
                   {head ? (
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold">
