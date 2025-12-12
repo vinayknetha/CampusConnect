@@ -283,10 +283,11 @@ export default function DepartmentsPage() {
 
   const getDeptStats = (dept: Department) => {
     const deptUsers = users.filter(u => u.dept === dept.name);
+    const deptAdmins = deptUsers.filter(u => u.roles.includes('dept_admin')).length;
     const faculty = deptUsers.filter(u => u.roles.includes('faculty')).length;
     const staff = deptUsers.filter(u => u.roles.includes('staff')).length;
     const students = deptUsers.filter(u => u.roles.includes('student')).length;
-    return { faculty, staff, students, total: deptUsers.length };
+    return { deptAdmins, faculty, staff, students, total: deptUsers.length };
   };
 
   const getDeptHead = (dept: Department) => {
@@ -569,7 +570,11 @@ export default function DepartmentsPage() {
                 </div>
 
                 {/* Stats */}
-                <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="grid grid-cols-4 gap-3 text-center">
+                  <div className="p-4 bg-purple-50 dark:bg-purple-950/20 rounded-lg">
+                    <p className="text-2xl font-bold text-purple-600">{stats.deptAdmins}</p>
+                    <p className="text-sm text-muted-foreground">Dept Admin</p>
+                  </div>
                   <div className="p-4 bg-amber-50 dark:bg-amber-950/20 rounded-lg">
                     <p className="text-2xl font-bold text-amber-600">{stats.faculty}</p>
                     <p className="text-sm text-muted-foreground">Faculty</p>
