@@ -538,35 +538,45 @@ export default function DepartmentsPage() {
                 {/* Department Admin */}
                 <div className="mb-5 p-4 bg-muted/50 rounded-lg">
                   <p className="text-sm font-medium text-muted-foreground mb-3">Department Admin</p>
-                  {head ? (
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white text-sm font-bold">
-                        {head.avatar ? (
-                          <img src={head.avatar} alt={head.name} className="w-full h-full rounded-full object-cover" />
-                        ) : (
-                          head.name.charAt(0)
+                  {(() => {
+                    const deptAdmins = users.filter(u => u.dept === dept.name && u.roles.includes('dept_admin'));
+                    return (
+                      <>
+                        {deptAdmins.length > 0 && (
+                          <div className="space-y-2 mb-3">
+                            {deptAdmins.map(admin => (
+                              <div key={admin.id} className="flex items-center gap-3 p-2 bg-background rounded-lg">
+                                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+                                  {admin.avatar ? (
+                                    <img src={admin.avatar} alt={admin.name} className="w-full h-full rounded-full object-cover" />
+                                  ) : (
+                                    admin.name.charAt(0)
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-medium text-sm truncate">{admin.name}</p>
+                                  <p className="text-xs text-muted-foreground truncate">{admin.title}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
                         )}
-                      </div>
-                      <div>
-                        <p className="font-medium text-base">{head.name}</p>
-                        <p className="text-sm text-muted-foreground">{head.title}</p>
-                      </div>
-                    </div>
-                  ) : (
-                    <Button 
-                      variant="outline" 
-                      size="default" 
-                      className="w-full gap-2"
-                      onClick={() => {
-                        setSelectedDept(dept);
-                        setShowAssignAdminDialog(true);
-                      }}
-                      data-testid={`assign-admin-${dept.id}`}
-                    >
-                      <UserPlus className="w-4 h-4" />
-                      Assign Admin
-                    </Button>
-                  )}
+                        <Button 
+                          variant="outline" 
+                          size="default" 
+                          className="w-full gap-2"
+                          onClick={() => {
+                            setSelectedDept(dept);
+                            setShowAssignAdminDialog(true);
+                          }}
+                          data-testid={`assign-admin-${dept.id}`}
+                        >
+                          <UserPlus className="w-4 h-4" />
+                          Assign Admin
+                        </Button>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* Stats */}
